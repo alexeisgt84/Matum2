@@ -82,6 +82,9 @@ const CATALOG_SELECT =
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+const isProductAvailable = (p: PublicProduct & { is_active?: boolean }): boolean =>
+  p.is_active !== false && !p.is_out_of_stock && p.stock_status !== 'out_of_stock';
+
 export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
   slug: propSlug,
   embedded = false,
@@ -578,9 +581,7 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
       const uniqueCached = Array.from(
         new Map(
           cachedProds
-            .filter(
-              (p: any) => p.is_active !== false && !p.is_out_of_stock && p.stock_status !== 'out_of_stock'
-            )
+            .filter((p: any) => isProductAvailable(p))
             .map((p: any) => [p.id, p])
         ).values()
       );
@@ -629,7 +630,7 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
       const uniqueActiveProducts = Array.from(
         new Map(
           allActiveProducts
-            .filter(p => !p.is_out_of_stock && p.stock_status !== 'out_of_stock')
+            .filter(p => isProductAvailable(p))
             .map(p => [p.id, p])
         ).values()
       );
@@ -887,9 +888,25 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
     setIsCustomerFormOpen(true);
   };
 
+  // Solo mostrar categorías que tengan al menos un producto disponible
+  const availableCategories = useMemo(() => {
+    if (categories.length === 0 || products.length === 0) return [];
+    const availableCategoryIds = new Set<number>();
+    for (const p of products) {
+      if (p?.category_id != null && isProductAvailable(p)) {
+        const numericId = Number(p.category_id);
+        if (!Number.isNaN(numericId)) {
+          availableCategoryIds.add(numericId);
+        }
+      }
+    }
+    if (availableCategoryIds.size === 0) return [];
+    return categories.filter(c => availableCategoryIds.has(Number(c.id)));
+  }, [categories, products]);
+
   // Filtrado y orden de productos
   const filteredProducts = useMemo(() => {
-    const sortedCats = [...categories].sort(
+    const sortedCats = [...availableCategories].sort(
       (c1, c2) => (c1.display_order ?? 0) - (c2.display_order ?? 0)
     );
 
@@ -908,9 +925,7 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
         return matchesSearch && matchesCategory;
       })
       .sort((a, b) => {
-        if (sortBy === 'price-asc') return (a.price || 0) - (b.price || 0);
-        if (sortBy === 'price-desc') return (b.price || 0) - (a.price || 0);
-        if (sortBy === 'category') {
+        if (groupByCategory || sortBy === 'category') {
           const idxA =
             a.category_id != null
               ? sortedCats.findIndex(c => Number(c.id) === Number(a.category_id))
@@ -922,22 +937,41 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
           const orderA = idxA !== -1 ? idxA : Number.MAX_SAFE_INTEGER;
           const orderB = idxB !== -1 ? idxB : Number.MAX_SAFE_INTEGER;
           if (orderA !== orderB) return orderA - orderB;
-
-          // Dentro de la misma categoría, productos destacados primero
-          const featDiff = Number(Boolean(b.is_featured)) - Number(Boolean(a.is_featured));
-          if (featDiff !== 0) return featDiff;
-          return (a.position ?? 0) - (b.position ?? 0);
         }
 
-        // Orden 'default' (Destacados primero):
+        if (sortBy === 'price-asc') return (a.price || 0) - (b.price || 0);
+        if (sortBy === 'price-desc') return (b.price || 0) - (a.price || 0);
+
+        // Orden 'default' (Destacados primero) o desempate dentro de categoría:
         const featDiff = Number(Boolean(b.is_featured)) - Number(Boolean(a.is_featured));
         if (featDiff !== 0) return featDiff;
 
         return (a.position ?? 0) - (b.position ?? 0);
       });
-  }, [products, categories, searchQuery, selectedCategoryId, sortBy]);
+  }, [products, availableCategories, searchQuery, selectedCategoryId, sortBy, groupByCategory]);
 
-  const hasUncategorized = useMemo(() => products.some(p => !p.category_id), [products]);
+  const hasUncategorized = useMemo(
+    () => products.some(p => isProductAvailable(p) && !p.category_id),
+    [products]
+  );
+
+  // Restablecer categoría seleccionada si deja de tener productos disponibles
+  useEffect(() => {
+    if (productsLoading || selectedCategoryId === null) return;
+    if (selectedCategoryId === 'none') {
+      if (!hasUncategorized) {
+        setSelectedCategoryId(null);
+      }
+      return;
+    }
+    const stillAvailable = availableCategories.some(
+      c => Number(c.id) === Number(selectedCategoryId)
+    );
+    if (!stillAvailable) {
+      setSelectedCategoryId(null);
+    }
+  }, [productsLoading, selectedCategoryId, availableCategories, hasUncategorized]);
+
   const totalItemsCount = useMemo(
     () => cart.reduce((acc, item) => acc + item.quantity, 0),
     [cart]
@@ -951,7 +985,7 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
   const groupedDisplayedProducts = useMemo(() => {
     if (!groupByCategory) return [];
 
-    const sortedCats = [...categories].sort(
+    const sortedCats = [...availableCategories].sort(
       (c1, c2) => (c1.display_order ?? 0) - (c2.display_order ?? 0)
     );
     const catMap = new Map<number, StoreCategory>();
@@ -981,7 +1015,7 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
     });
 
     return Array.from(groupsMap.values()).sort((a, b) => a.order - b.order);
-  }, [displayedProducts, categories, groupByCategory]);
+  }, [displayedProducts, availableCategories, groupByCategory]);
 
   // Scroll infinito unificado (móvil y escritorio)
   const loadMoreRef = useCallback(
@@ -1322,7 +1356,7 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
   return (
     <div
       style={themeStyles}
-      className={`font-store flex flex-col min-h-screen bg-[var(--background)] text-[var(--text-primary)] ${
+      className={`font-store flex flex-col min-h-screen w-full min-w-0 bg-[var(--background)] text-[var(--text-primary)] ${
         totalItemsCount > 0 ? 'pb-20' : ''
       }`}
     >
@@ -1381,12 +1415,12 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
         }}
         groupByCategory={groupByCategory}
         onToggleGroupByCategory={toggleGroupByCategory}
-        showGroupToggle={categories.length > 0}
+        showGroupToggle={availableCategories.length > 0}
         cartCount={totalItemsCount}
         onOpenCart={() => setIsCartOpen(true)}
       >
         <CategoryRail
-          categories={categories}
+          categories={availableCategories}
           selected={selectedCategoryId}
           onSelect={setSelectedCategoryId}
           showUncategorized={hasUncategorized}
@@ -1423,7 +1457,7 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
               </button>
             )}
           </div>
-        ) : groupByCategory && categories.length > 0 ? (
+        ) : groupByCategory && availableCategories.length > 0 ? (
           <>
             <div className="space-y-4">
               {groupedDisplayedProducts.map((group, groupIdx) => {

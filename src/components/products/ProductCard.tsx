@@ -10,9 +10,11 @@ import {
 import { getOrCreateShortLink } from '../../lib/shortLinks';
 import { getAppBaseUrl } from '../../lib/urlHelper';
 import { ProductBadgesOverlay, ProductBadgesInline } from './ProductBadges';
+import { CategoryIcon } from '../ui/CategoryIcon';
 
 interface ProductCardProps {
   product: Product;
+  category?: { name: string; icon?: string | null } | null;
   onEdit: (product: Product) => void;
   onDelete: (id: string) => void;
   onSendNow?: (product: Product) => void;
@@ -40,6 +42,7 @@ interface ProductCardProps {
 
 export const ProductCard: React.FC<ProductCardProps> = ({ 
   product, 
+  category,
   onEdit, 
   onDelete, 
   onSendNow, 
@@ -336,6 +339,15 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           </p>
           <div className="mt-1 flex items-center gap-1 flex-wrap">
             {renderAdminProductPrice()}
+            {category && (
+              <span
+                className="inline-flex items-center gap-1 text-[9px] bg-surface-hover text-secondary border border-border px-1.5 py-0.5 rounded-md font-semibold max-w-[140px]"
+                title={`Categoría: ${category.name}`}
+              >
+                <CategoryIcon name={category.icon} size={9} className="text-accent flex-shrink-0" />
+                <span className="truncate">{category.name}</span>
+              </span>
+            )}
             {product.parent_product_id && product.base_price !== undefined && product.base_price !== null && (
               <span className="text-secondary text-[9px] font-semibold tabular-nums mr-1 bg-surface-hover px-1 py-0.5 rounded-md border border-border/40 select-none" title="Precio original del catálogo origen">
                 Orig: {product.base_price} {product.currency}

@@ -46,11 +46,11 @@ export const StoreToolbar: React.FC<StoreToolbarProps> = ({
 }) => {
   return (
     <div
-      className={`sticky top-0 z-30 bg-background/90 backdrop-blur-xl transition-[border-color,box-shadow] duration-200 border-b ${
+      className={`sticky top-0 z-30 w-full bg-background/90 backdrop-blur-xl transition-[border-color,box-shadow] duration-200 border-b ${
         compact ? 'border-border shadow-[0_6px_18px_-12px_rgba(0,0,0,0.45)]' : 'border-transparent'
       }`}
     >
-      <div className="max-w-6xl mx-auto px-3 pt-2 pb-1.5 space-y-1.5">
+      <div className="w-full min-w-0 max-w-6xl mx-auto px-3 pt-2 pb-1.5 space-y-1.5">
         <div className="flex items-center gap-1.5">
           {/* Marca compacta */}
           <div

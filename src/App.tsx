@@ -110,7 +110,7 @@ function App() {
 
         {showLayout && location.pathname !== '/' && <AppHeader />}
 
-        <main className={`flex-1 ${showLayout ? 'pb-24' : ''}`}>
+        <main className={`flex-1 w-full min-w-0 ${showLayout ? 'pb-24' : ''}`}>
           <Outlet />
         </main>
 

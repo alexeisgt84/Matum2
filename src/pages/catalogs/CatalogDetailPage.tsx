@@ -1,5 +1,5 @@
 import { CatalogCommissionsModal } from '../../components/catalogs/CatalogCommissionsModal';
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { isOffline, saveCatalogToCache, getCatalogFromCache } from '../../lib/offlineCache';
@@ -45,7 +45,13 @@ import {
   EyeOff,
   Link2Off,
   Star,
-  ShieldAlert
+  ShieldAlert,
+  Layers,
+  ChevronDown,
+  ChevronRight,
+  Folder,
+  ArrowUp,
+  ArrowDown
 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { shareContent } from '../../lib/share';
@@ -74,6 +80,7 @@ import { useHeader } from '../../lib/HeaderContext';
 import { useCategories } from '../../hooks/useCategories';
 import { ManageCategoriesModal } from '../../components/products/ManageCategoriesModal';
 import { CategoryIcon } from '../../components/ui/CategoryIcon';
+import { CategoryRail, type CategorySelection } from '../../components/store/CategoryRail';
 import { DropdownMenu, type DropdownItem } from '../../components/ui/DropdownMenu';
 import { toast } from 'react-hot-toast';
 import { useEvolution } from '../../hooks/useEvolution';
@@ -84,6 +91,12 @@ import { Skeleton } from '../../components/ui/Skeleton';
 import { CatalogStatusBar } from '../../components/catalogs/CatalogStatusBar';
 import { ScheduleSequenceModal } from '../../components/catalogs/ScheduleSequenceModal';
 import type { SequenceSchedule } from '../../types/catalog';
+import {
+  groupProductsByCategory,
+  sortCategoriesByOrder,
+  sortProductsByCategory,
+  reorderProductsInGroups,
+} from '../../lib/productCategories';
 
 type View = 'individual' | 'sequences' | 'products' | 'groups';
 
@@ -143,8 +156,16 @@ export const CatalogDetailPage = () => {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [sortField, setSortField] = useState('position');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
-  const [selectedCategoryId, setSelectedCategoryId] = useState<number | string | null>(null);
+  const [selectedCategoryId, setSelectedCategoryId] = useState<CategorySelection>(null);
   const [isCategoriesModalOpen, setIsCategoriesModalOpen] = useState(false);
+  const [groupByCategory, setGroupByCategory] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('matum_catalog_group_by_category') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [collapsedCategories, setCollapsedCategories] = useState<Record<string, boolean>>({});
 
   // Debounce para la búsqueda
   useEffect(() => {
@@ -155,10 +176,12 @@ export const CatalogDetailPage = () => {
   }, [searchQuery]);
 
   // Hook de Categorías
-  const { categories, getCategories } = useCategories(catalogId);
+  const { categories, getCategories, updateCategoriesOrder } = useCategories(catalogId);
+
+  const shouldLoadAllProducts = groupByCategory || sortField === 'category';
 
   // Hooks de Producto
-  const { products, loading: prodLoading, hasMore, loadMore, getProducts, saveProduct, deleteProduct, deleteProducts, updateProductsOrder, toggleProductFeatured, updateProductBadges, updateProductsCategory } = useProducts(catalogId, debouncedSearch, sortField, sortOrder, selectedCategoryId);
+  const { products, loading: prodLoading, hasMore, loadMore, getProducts, saveProduct, deleteProduct, deleteProducts, updateProductsOrder, toggleProductFeatured, updateProductBadges, updateProductsCategory } = useProducts(catalogId, debouncedSearch, sortField, sortOrder, selectedCategoryId, { loadAll: shouldLoadAllProducts });
   
   // Hooks de Mensaje
   const { messages, loading: msgLoading, getMessages, saveMessage, deleteMessage, deleteMessages, updateMessagesOrder, toggleMessageSequence } = useMessages(catalogId);
@@ -416,11 +439,74 @@ export const CatalogDetailPage = () => {
 
   useEffect(() => {
     loadCatalog();
-    getProducts(true);
     getMessages();
     getLinkedGroups();
     getCategories();
-  }, [catalogId, getMessages, getLinkedGroups, debouncedSearch, sortField, sortOrder, selectedCategoryId, getCategories]);
+  }, [catalogId, getMessages, getLinkedGroups, getCategories]);
+
+  useEffect(() => {
+    getProducts(true);
+  }, [catalogId, getProducts]);
+
+  const sortedCategories = useMemo(() => sortCategoriesByOrder(categories), [categories]);
+
+  const categoryMap = useMemo(
+    () => new Map(sortedCategories.map((c) => [Number(c.id), c])),
+    [sortedCategories]
+  );
+
+  const isCategoryGroupedView = groupByCategory && sortedCategories.length > 0;
+  const canDragProducts =
+    (sortField === 'position' || sortField === 'category') && !debouncedSearch.trim();
+
+  const orderedFlatProducts = useMemo(
+    () => (sortField === 'category' ? sortProductsByCategory(products, sortedCategories) : products),
+    [products, sortedCategories, sortField]
+  );
+
+  const groupedProducts = useMemo(
+    () =>
+      isCategoryGroupedView
+        ? groupProductsByCategory(products, sortedCategories, {
+            includeEmptyCategories: selectedCategoryId === null && !debouncedSearch.trim(),
+            uncategorizedLabel: 'Sin categoría',
+          })
+        : [],
+    [isCategoryGroupedView, products, sortedCategories, selectedCategoryId, debouncedSearch]
+  );
+
+  const toggleGroupByCategory = () => {
+    if (sortedCategories.length === 0) {
+      toast('Crea categorías para organizar tus productos');
+      setIsCategoriesModalOpen(true);
+      return;
+    }
+    setGroupByCategory((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('matum_catalog_group_by_category', String(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  const toggleCategoryCollapse = (key: string) => {
+    setCollapsedCategories((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const handleMoveCategory = async (categoryId: number, direction: 'up' | 'down') => {
+    const idx = sortedCategories.findIndex((c) => Number(c.id) === Number(categoryId));
+    if (idx === -1) return;
+    const nextIdx = direction === 'up' ? idx - 1 : idx + 1;
+    if (nextIdx < 0 || nextIdx >= sortedCategories.length) return;
+
+    const reordered = [...sortedCategories];
+    const [moved] = reordered.splice(idx, 1);
+    reordered.splice(nextIdx, 0, moved);
+    await updateCategoriesOrder(reordered);
+  };
 
 
   const [isEnsuringCatalog, setIsEnsuringCatalog] = useState(false);
@@ -832,8 +918,28 @@ export const CatalogDetailPage = () => {
   const onDragEnd = (result: any) => {
     if (!result.destination) return;
 
+    if (
+      result.source.droppableId.startsWith('category-') &&
+      result.destination.droppableId.startsWith('category-')
+    ) {
+      const reordered = reorderProductsInGroups(
+        groupedProducts,
+        result.source.droppableId,
+        result.source.index,
+        result.destination.droppableId,
+        result.destination.index
+      );
+      if (!reordered) return;
+
+      updateProductsOrder(reordered.reorderedProducts);
+      if (reordered.categoryChanged) {
+        toast.success(`Movido a "${reordered.targetGroup.name}"`);
+      }
+      return;
+    }
+
     if (result.source.droppableId === 'products-list') {
-      const items = Array.from(products);
+      const items = Array.from(orderedFlatProducts);
       const [reorderedItem] = items.splice(result.source.index, 1);
       items.splice(result.destination.index, 0, reorderedItem);
       updateProductsOrder(items);
@@ -1665,36 +1771,70 @@ export const CatalogDetailPage = () => {
                 }
               />
               
+              <button
+                type="button"
+                onClick={toggleGroupByCategory}
+                aria-pressed={isCategoryGroupedView}
+                aria-label={isCategoryGroupedView ? 'Desactivar organización por categoría' : 'Organizar productos por categoría'}
+                title={isCategoryGroupedView ? 'Desactivar organización por categoría' : 'Organizar productos por categoría'}
+                className={`flex-shrink-0 w-8 h-8 flex items-center justify-center border rounded-lg transition-colors cursor-pointer ${
+                  isCategoryGroupedView
+                    ? 'bg-[var(--accent)] text-[var(--accent-text)] border-[var(--accent)]'
+                    : 'bg-surface-hover border-border text-secondary hover:text-primary hover:bg-surface'
+                }`}
+              >
+                <Layers size={16} />
+              </button>
+
               <DropdownMenu
                 trigger={
-                  <button className="flex-shrink-0 w-8 h-8 flex items-center justify-center bg-surface-hover border border-border rounded-lg hover:bg-surface transition-colors" title="Ordenar">
+                  <button type="button" className="flex-shrink-0 w-8 h-8 flex items-center justify-center bg-surface-hover border border-border rounded-lg hover:bg-surface transition-colors" title="Ordenar">
                     <ArrowUpDown size={18} className="text-accent" />
                   </button>
                 }
                 items={[
                   {
                     label: 'Orden manual (Destacados primero)',
-                    icon: GripVertical,
+                    icon: sortField === 'position' ? Check : GripVertical,
                     onClick: () => { setSortField('position'); setSortOrder('asc'); }
                   },
                   {
+                    label: 'Por categoría',
+                    icon: sortField === 'category' ? Check : Layers,
+                    onClick: () => {
+                      if (sortedCategories.length === 0) {
+                        toast('Crea categorías para organizar tus productos');
+                        setIsCategoriesModalOpen(true);
+                        return;
+                      }
+                      setSortField('category');
+                      setSortOrder('asc');
+                      setGroupByCategory(true);
+                      try {
+                        localStorage.setItem('matum_catalog_group_by_category', 'true');
+                      } catch {
+                        // ignore
+                      }
+                    }
+                  },
+                  {
                     label: 'Nombre (A-Z)',
-                    icon: SortAsc,
+                    icon: sortField === 'name' && sortOrder === 'asc' ? Check : SortAsc,
                     onClick: () => { setSortField('name'); setSortOrder('asc'); }
                   },
                   {
                     label: 'Nombre (Z-A)',
-                    icon: SortDesc,
+                    icon: sortField === 'name' && sortOrder === 'desc' ? Check : SortDesc,
                     onClick: () => { setSortField('name'); setSortOrder('desc'); }
                   },
                   {
                     label: 'Precio: Menor a Mayor',
-                    icon: SortAsc,
+                    icon: sortField === 'price' && sortOrder === 'asc' ? Check : SortAsc,
                     onClick: () => { setSortField('price'); setSortOrder('asc'); }
                   },
                   {
                     label: 'Precio: Mayor a Menor',
-                    icon: SortDesc,
+                    icon: sortField === 'price' && sortOrder === 'desc' ? Check : SortDesc,
                     onClick: () => { setSortField('price'); setSortOrder('desc'); }
                   }
                 ]}
@@ -1702,52 +1842,27 @@ export const CatalogDetailPage = () => {
             </div>
 
             {/* Chips de Categorías */}
-            <div className="flex items-center gap-1.5 mb-2.5 overflow-x-auto pb-1 scrollbar-none select-none">
-              <button
-                onClick={() => setSelectedCategoryId(null)}
-                className={`flex-shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold transition-all border ${
-                  selectedCategoryId === null
-                    ? 'bg-[var(--accent)]/10 border-[var(--accent)] text-[var(--accent)]'
-                    : 'bg-surface-hover border-border text-secondary hover:text-primary hover:border-white/20'
-                }`}
-              >
-                Todos
-              </button>
-
-              {categories.map((cat) => (
+            <CategoryRail
+              categories={categories}
+              selected={selectedCategoryId}
+              onSelect={setSelectedCategoryId}
+              showUncategorized={true}
+              allLabel="Todos"
+              uncategorizedLabel="Sin categoría"
+              alwaysShowRail={true}
+              className="mb-2.5"
+              trailingAction={
                 <button
-                  key={cat.id}
-                  onClick={() => setSelectedCategoryId(cat.id)}
-                  className={`flex-shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold transition-all border flex items-center gap-1.5 ${
-                    selectedCategoryId === cat.id
-                      ? 'bg-[var(--accent)]/10 border-[var(--accent)] text-[var(--accent)]'
-                      : 'bg-surface-hover border-border text-secondary hover:text-primary hover:border-white/20'
-                  }`}
+                  type="button"
+                  onClick={() => setIsCategoriesModalOpen(true)}
+                  className="flex-shrink-0 w-7 h-7 flex items-center justify-center bg-surface-hover border border-dashed border-border rounded-full hover:bg-surface text-secondary hover:text-primary transition-all cursor-pointer"
+                  title="Gestionar Categorías"
+                  aria-label="Gestionar Categorías"
                 >
-                  <CategoryIcon name={cat.icon} size={14} />
-                  <span>{cat.name}</span>
+                  <FolderHeart size={14} />
                 </button>
-              ))}
-
-              <button
-                onClick={() => setSelectedCategoryId('none')}
-                className={`flex-shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold transition-all border ${
-                  selectedCategoryId === 'none'
-                    ? 'bg-[var(--accent)]/10 border-[var(--accent)] text-[var(--accent)]'
-                    : 'bg-surface-hover border-border text-secondary hover:text-primary hover:border-white/20'
-                }`}
-              >
-                Sin categoría
-              </button>
-
-              <button
-                onClick={() => setIsCategoriesModalOpen(true)}
-                className="flex-shrink-0 w-8 h-8 flex items-center justify-center bg-surface-hover border border-dashed border-border rounded-full hover:bg-surface text-secondary hover:text-primary transition-all ml-1 cursor-pointer"
-                title="Gestionar Categorías"
-              >
-                <FolderHeart size={14} />
-              </button>
-            </div>
+              }
+            />
 
             {sharedContentList.length > 0 && (
               <div className="mb-4 space-y-1">
@@ -1795,6 +1910,179 @@ export const CatalogDetailPage = () => {
                 actionLabel={searchQuery ? "Limpiar búsqueda" : "Agregar Producto"}
                 onAction={searchQuery ? () => setSearchQuery('') : handleAddAction}
               />
+            ) : isCategoryGroupedView ? (
+              <DragDropContext onDragEnd={onDragEnd}>
+                <div className="space-y-3">
+                  {groupedProducts.map((group) => {
+                    const isCollapsed = !!collapsedCategories[group.key];
+                    const catIdx =
+                      group.categoryId !== null
+                        ? sortedCategories.findIndex((c) => Number(c.id) === Number(group.categoryId))
+                        : -1;
+                    const showReorderCategoryControls =
+                      isOwner &&
+                      group.categoryId !== null &&
+                      sortedCategories.length > 1 &&
+                      selectedCategoryId === null &&
+                      !debouncedSearch.trim();
+
+                    return (
+                      <section key={group.key} className="space-y-2">
+                        <div
+                          role="button"
+                          tabIndex={0}
+                          aria-expanded={!isCollapsed}
+                          onClick={() => toggleCategoryCollapse(group.key)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              toggleCategoryCollapse(group.key);
+                            }
+                          }}
+                          className="flex items-center gap-2 py-1.5 px-2.5 rounded-xl bg-surface/90 hover:bg-surface border border-border cursor-pointer select-none transition-colors"
+                        >
+                          <span className="w-6 h-6 rounded-lg inline-flex items-center justify-center bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30 flex-shrink-0">
+                            {group.icon ? <CategoryIcon name={group.icon} size={13} /> : <Folder size={13} />}
+                          </span>
+                          <h3 className="text-xs font-bold uppercase tracking-wider text-primary truncate">
+                            {group.name}
+                          </h3>
+                          <div className="h-px flex-1 bg-border/70 mx-1" />
+                          <span className="text-[10px] font-bold text-secondary tabular-nums px-1.5 py-0.5 rounded-md bg-background border border-border">
+                            {group.items.length}
+                          </span>
+                          {showReorderCategoryControls && (
+                            <div
+                              className="flex items-center gap-0.5"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <button
+                                type="button"
+                                disabled={catIdx <= 0}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (group.categoryId !== null) {
+                                    handleMoveCategory(group.categoryId, 'up');
+                                  }
+                                }}
+                                aria-label={`Subir categoría ${group.name}`}
+                                title="Subir categoría"
+                                className="p-1 text-secondary hover:text-primary hover:bg-surface-hover rounded-md transition-colors disabled:opacity-30"
+                              >
+                                <ArrowUp size={12} />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={catIdx === -1 || catIdx >= sortedCategories.length - 1}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (group.categoryId !== null) {
+                                    handleMoveCategory(group.categoryId, 'down');
+                                  }
+                                }}
+                                aria-label={`Bajar categoría ${group.name}`}
+                                title="Bajar categoría"
+                                className="p-1 text-secondary hover:text-primary hover:bg-surface-hover rounded-md transition-colors disabled:opacity-30"
+                              >
+                                <ArrowDown size={12} />
+                              </button>
+                            </div>
+                          )}
+                          <span className="text-secondary">
+                            {isCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+                          </span>
+                        </div>
+
+                        {!isCollapsed && (
+                          <Droppable droppableId={group.droppableId} isDropDisabled={!canDragProducts}>
+                            {(provided, snapshot) => (
+                              <div
+                                {...provided.droppableProps}
+                                ref={provided.innerRef}
+                                className={`grid grid-cols-1 gap-2 transition-colors ${
+                                  snapshot.isDraggingOver
+                                    ? 'ring-1 ring-[var(--accent)]/50 bg-[var(--accent)]/5 rounded-xl p-1'
+                                    : ''
+                                }`}
+                              >
+                                {group.items.length === 0 ? (
+                                  <div className="min-h-[44px] border border-dashed border-border rounded-xl flex items-center justify-center text-[11px] text-secondary">
+                                    {canDragProducts
+                                      ? 'Arrastra productos aquí'
+                                      : 'Sin productos en esta categoría'}
+                                  </div>
+                                ) : (
+                                  group.items.map((product, index) => (
+                                    <Draggable
+                                      key={product.id}
+                                      draggableId={product.id}
+                                      index={index}
+                                      isDragDisabled={!canDragProducts}
+                                    >
+                                      {(provided, snapshot) => (
+                                        <div
+                                          ref={provided.innerRef}
+                                          {...provided.draggableProps}
+                                          className={`${snapshot.isDragging ? 'z-50' : ''}`}
+                                        >
+                                          <ProductCard
+                                            product={product}
+                                            isSelected={selectedProductIds.includes(product.id)}
+                                            onSelect={toggleSelectProduct}
+                                            dragHandleProps={canDragProducts ? provided.dragHandleProps : undefined}
+                                            shareTemplate={catalog?.share_template}
+                                            catalogId={catalog?.id}
+                                            catalogName={catalog?.name}
+                                            catalogSlug={catalog?.slug}
+                                            contactNumber={user?.phone}
+                                            displayCurrency={catalog?.display_currency}
+                                            usdToCupRate={catalog?.usd_to_cup_rate}
+                                            cupToUsdRate={catalog?.cup_to_usd_rate}
+                                            ownerPlan={user?.plan}
+                                            referralCode={user?.referral_code}
+                                            appUrl={getAppUrl()}
+                                            onEdit={(p) => {
+                                              setEditingProduct(p);
+                                              setIsProdFormOpen(true);
+                                            }}
+                                            onDelete={setProductToDelete}
+                                            onSendNow={hasInstance ? sendSingleProduct : undefined}
+                                            isSending={sendingIds.has(`prod_${product.id}`)}
+                                            onOutOfStock={(p) => setProductToAgotado(p)}
+                                            onAvailable={(p) => setProductToAvailable(p)}
+                                            onToggleActive={handleToggleProductActive}
+                                            onToggleFeatured={toggleProductFeatured}
+                                            onUnlink={handleUnlinkProduct}
+                                          />
+                                        </div>
+                                      )}
+                                    </Draggable>
+                                  ))
+                                )}
+                                {provided.placeholder}
+                              </div>
+                            )}
+                          </Droppable>
+                        )}
+                      </section>
+                    );
+                  })}
+
+                  {hasMore && (
+                    <div
+                      ref={sentinelRef}
+                      className="h-20 flex items-center justify-center"
+                    >
+                      {prodLoading && (
+                        <div className="flex flex-col items-center gap-2">
+                          <RotateCcw className="animate-spin text-[var(--accent)]" size={20} />
+                          <span className="text-[10px] text-gray-500 uppercase font-bold tracking-widest">Cargando más…</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </DragDropContext>
             ) : (
               <DragDropContext onDragEnd={onDragEnd}>
                 <Droppable droppableId="products-list">
@@ -1804,12 +2092,12 @@ export const CatalogDetailPage = () => {
                       ref={provided.innerRef}
                       className="grid grid-cols-1 gap-2"
                     >
-                      {products.map((product, index) => (
+                      {orderedFlatProducts.map((product, index) => (
                         <Draggable 
                           key={product.id} 
                           draggableId={product.id} 
                           index={index}
-                          isDragDisabled={sortField !== 'position'}
+                          isDragDisabled={!canDragProducts}
                         >
                           {(provided, snapshot) => (
                             <div
@@ -1819,9 +2107,14 @@ export const CatalogDetailPage = () => {
                             >
                                   <ProductCard
                                     product={product}
+                                    category={
+                                      product.category_id != null
+                                        ? categoryMap.get(Number(product.category_id)) ?? null
+                                        : null
+                                    }
                                     isSelected={selectedProductIds.includes(product.id)}
                                     onSelect={toggleSelectProduct}
-                                    dragHandleProps={sortField === 'position' ? provided.dragHandleProps : undefined}
+                                    dragHandleProps={canDragProducts ? provided.dragHandleProps : undefined}
                                     shareTemplate={catalog?.share_template}
                                     catalogId={catalog?.id}
                                     catalogName={catalog?.name}

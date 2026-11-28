@@ -7,6 +7,7 @@ import { supabase } from '../../../lib/supabase';
 import * as offlineCache from '../../../lib/offlineCache';
 import * as shareLib from '../../../lib/share';
 import { clearShortLinkCache } from '../../../lib/shortLinks';
+import { clearPublicStoreSessionCache } from '../../../lib/publicStoreSessionCache';
 
 const { mockUseAuthStore } = vi.hoisted(() => ({
   mockUseAuthStore: vi.fn(() => ({ user: null as any })),
@@ -46,6 +47,10 @@ vi.mock('../../../lib/analytics', () => ({
 
 vi.mock('../../../lib/share', () => ({
   shareContent: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock('../../../lib/marketplace', () => ({
+  toggleMarketplaceStock: vi.fn().mockResolvedValue(true),
 }));
 
 vi.mock('../../../lib/offlineCache', () => ({
@@ -561,5 +566,331 @@ describe('PublicCatalogPage - enlaces al compartir en APK nativa', () => {
       expect(shareLib.shareContent).toHaveBeenCalledTimes(1);
     });
     expect(mockRpc).not.toHaveBeenCalled();
+  });
+});
+
+describe('PublicCatalogPage - categorías de productos disponibles', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    clearPublicStoreSessionCache();
+    mockUseAuthStore.mockReturnValue({ user: null });
+    delete (supabase as any).rpc;
+    vi.mocked(offlineCache.isOffline).mockReturnValue(false);
+    vi.mocked(offlineCache.isNetworkError).mockReturnValue(false);
+    vi.mocked(offlineCache.getCatalogFromCache).mockResolvedValue(null);
+    vi.mocked(offlineCache.getCatalogProductsFromCache).mockResolvedValue([]);
+    vi.mocked(offlineCache.getCatalogCategoriesFromCache).mockResolvedValue([]);
+    vi.mocked(offlineCache.saveCatalogToCache).mockResolvedValue(undefined);
+    vi.mocked(offlineCache.saveCatalogProductsToCache).mockResolvedValue(undefined);
+    vi.mocked(offlineCache.saveCatalogCategoriesToCache).mockResolvedValue(undefined);
+  });
+
+  const mockStoreQueries = ({
+    catalogType = 'store',
+    products,
+    categories,
+  }: {
+    catalogType?: 'store' | 'marketplace';
+    products: any[];
+    categories: any[];
+  }) => {
+    vi.mocked(supabase.from).mockImplementation((table: string) => {
+      if (table === 'system_settings') {
+        return {
+          select: vi.fn().mockResolvedValue({
+            data: [{ key: 'app_url', value: 'nazaar.shop' }],
+            error: null,
+          }),
+        } as any;
+      }
+      if (table === 'catalogs') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: {
+                  id: 'cat-1',
+                  slug: 'mi-tienda',
+                  name: 'Mi Tienda',
+                  user_id: 'owner-1',
+                  is_active: true,
+                  is_public: true,
+                  is_blocked: false,
+                  catalog_type: catalogType,
+                },
+                error: null,
+              }),
+            }),
+          }),
+        } as any;
+      }
+      if (table === 'products') {
+        const order2 = vi.fn().mockResolvedValue({ data: products, error: null });
+        const order1 = vi.fn().mockReturnValue({ order: order2 });
+        const eqActive = vi.fn().mockReturnValue({ order: order1 });
+        const eqCatalog = vi.fn().mockReturnValue({ eq: eqActive });
+        return { select: vi.fn().mockReturnValue({ eq: eqCatalog }) } as any;
+      }
+      if (table === 'categories') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                order: vi.fn().mockResolvedValue({ data: categories, error: null }),
+              }),
+            }),
+          }),
+        } as any;
+      }
+      if (table === 'users') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              single: vi.fn().mockResolvedValue({
+                data: { phone: '5355555555', full_name: 'Vendedor', plan: 'free' },
+                error: null,
+              }),
+            }),
+          }),
+        } as any;
+      }
+      return {} as any;
+    });
+  };
+
+  it('muestra en CategoryRail solo las categorías que tienen al menos un producto disponible', async () => {
+    mockStoreQueries({
+      categories: [
+        { id: 1, name: 'Calzado', icon: 'footprints', display_order: 0, is_active: true },
+        { id: 2, name: 'Agotados', icon: 'ban', display_order: 1, is_active: true },
+        { id: 3, name: 'Vacía', icon: 'folder', display_order: 2, is_active: true },
+        { id: 4, name: 'Ropa', icon: 'shirt', display_order: 3, is_active: true },
+      ],
+      products: [
+        {
+          id: 'p1',
+          name: 'Tenis Blancos',
+          price: 1500,
+          currency: 'CUP',
+          category_id: 1,
+          is_active: true,
+          is_out_of_stock: false,
+          stock_status: 'available',
+        },
+        {
+          id: 'p2',
+          name: 'Producto Sin Stock Flag',
+          price: 1000,
+          currency: 'CUP',
+          category_id: 2,
+          is_active: true,
+          is_out_of_stock: true,
+          stock_status: 'available',
+        },
+        {
+          id: 'p3',
+          name: 'Producto Sin Stock Status',
+          price: 1000,
+          currency: 'CUP',
+          category_id: 2,
+          is_active: true,
+          is_out_of_stock: false,
+          stock_status: 'out_of_stock',
+        },
+        {
+          id: 'p4',
+          name: 'Camisa Azul',
+          price: 800,
+          currency: 'CUP',
+          category_id: 4,
+          is_active: true,
+          is_out_of_stock: false,
+          stock_status: 'available',
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/mi-tienda']}>
+        <Routes>
+          <Route path="/:slug" element={<PublicCatalogPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Tenis Blancos')).toBeInTheDocument();
+    });
+
+    expect(screen.getByRole('button', { name: 'Calzado' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ropa' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Agotados' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Vacía' })).not.toBeInTheDocument();
+  });
+
+  it('oculta CategoryRail y el botón de agrupar cuando ninguna categoría tiene productos disponibles', async () => {
+    mockStoreQueries({
+      categories: [
+        { id: 1, name: 'Calzado', icon: 'footprints', display_order: 0, is_active: true },
+        { id: 2, name: 'Accesorios', icon: 'watch', display_order: 1, is_active: true },
+      ],
+      products: [
+        {
+          id: 'p1',
+          name: 'Producto Agotado',
+          price: 1500,
+          currency: 'CUP',
+          category_id: 1,
+          is_active: true,
+          is_out_of_stock: true,
+          stock_status: 'out_of_stock',
+        },
+        {
+          id: 'p2',
+          name: 'Producto Sin Categoría',
+          price: 500,
+          currency: 'CUP',
+          category_id: null,
+          is_active: true,
+          is_out_of_stock: false,
+          stock_status: 'available',
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/mi-tienda']}>
+        <Routes>
+          <Route path="/:slug" element={<PublicCatalogPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Producto Sin Categoría')).toBeInTheDocument();
+    });
+
+    expect(screen.queryByRole('navigation', { name: 'Categorías' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /agrupación por categoría|Agrupar productos por categoría/i })
+    ).not.toBeInTheDocument();
+  });
+
+  it('en modo offline desde caché muestra solo categorías con productos disponibles', async () => {
+    vi.mocked(offlineCache.isOffline).mockReturnValue(true);
+    vi.mocked(offlineCache.getCatalogFromCache).mockResolvedValue({
+      id: 'cat-1',
+      slug: 'mi-tienda',
+      name: 'Mi Tienda Offline',
+      user_id: 'owner-1',
+      is_active: true,
+      is_public: true,
+      is_blocked: false,
+    });
+    vi.mocked(offlineCache.getCatalogCategoriesFromCache).mockResolvedValue([
+      { id: 10, name: 'Bebidas', icon: 'cup-soda', display_order: 0, is_active: true },
+      { id: 20, name: 'Postres', icon: 'cake', display_order: 1, is_active: true },
+    ]);
+    vi.mocked(offlineCache.getCatalogProductsFromCache).mockResolvedValue([
+      {
+        id: 'p1',
+        name: 'Jugo Natural',
+        price: 300,
+        currency: 'CUP',
+        category_id: 10,
+        is_active: true,
+        is_out_of_stock: false,
+        stock_status: 'available',
+      },
+      {
+        id: 'p2',
+        name: 'Flan Agotado',
+        price: 400,
+        currency: 'CUP',
+        category_id: 20,
+        is_active: true,
+        is_out_of_stock: true,
+        stock_status: 'out_of_stock',
+      },
+    ]);
+
+    render(
+      <MemoryRouter initialEntries={['/mi-tienda']}>
+        <Routes>
+          <Route path="/:slug" element={<PublicCatalogPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Jugo Natural')).toBeInTheDocument();
+    });
+
+    expect(screen.getByRole('button', { name: 'Bebidas' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Postres' })).not.toBeInTheDocument();
+  });
+
+  it('en marketplace oculta la categoría y restablece el filtro a Todo cuando se agota su último producto disponible', async () => {
+    mockUseAuthStore.mockReturnValue({
+      user: { id: 'seller-1', phone: '5355551111' },
+    });
+
+    mockStoreQueries({
+      catalogType: 'marketplace',
+      categories: [
+        { id: 1, name: 'Electrónica', icon: 'cpu', display_order: 0, is_active: true },
+        { id: 2, name: 'Hogar', icon: 'home', display_order: 1, is_active: true },
+      ],
+      products: [
+        {
+          id: 'p1',
+          name: 'Audífonos BT',
+          price: 3500,
+          currency: 'CUP',
+          category_id: 1,
+          contact_phone: '5355551111',
+          is_active: true,
+          is_out_of_stock: false,
+          stock_status: 'available',
+        },
+        {
+          id: 'p2',
+          name: 'Lámpara LED',
+          price: 1200,
+          currency: 'CUP',
+          category_id: 2,
+          contact_phone: '5355999999',
+          is_active: true,
+          is_out_of_stock: false,
+          stock_status: 'available',
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/mi-tienda']}>
+        <Routes>
+          <Route path="/:slug" element={<PublicCatalogPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Audífonos BT')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Electrónica' }));
+    expect(screen.queryByText('Lámpara LED')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Marcar agotado' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Electrónica' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Todo' })).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    expect(screen.getByRole('button', { name: 'Hogar' })).toBeInTheDocument();
+    expect(screen.getByText('Lámpara LED')).toBeInTheDocument();
   });
 });

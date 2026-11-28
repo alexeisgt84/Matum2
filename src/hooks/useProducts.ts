@@ -37,7 +37,7 @@ function filterAndSortCachedProducts(
   }
 
   result.sort((a: any, b: any) => {
-    if (sortField === 'position') {
+    if (sortField === 'position' || sortField === 'category') {
       const stockDiff = Number(Boolean(a.is_out_of_stock)) - Number(Boolean(b.is_out_of_stock));
       if (stockDiff !== 0) return stockDiff;
       const featuredDiff = Number(Boolean(b.is_featured)) - Number(Boolean(a.is_featured));
@@ -69,13 +69,16 @@ export const useProducts = (
   search?: string,
   sortField: string = 'position',
   sortOrder: 'asc' | 'desc' = 'asc',
-  categoryId?: number | string | null
+  categoryId?: number | string | null,
+  options?: { loadAll?: boolean }
 ) => {
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(false);
   const [hasMore, setHasMore] = useState(true);
   const [page, setPage] = useState(0);
   const PAGE_SIZE = 20;
+  const loadAll = Boolean(options?.loadAll) || sortField === 'category';
+  const effectivePageSize = loadAll ? 1000 : PAGE_SIZE;
 
   const pageRef = useRef(0);
   const isLoadingRef = useRef(false);
@@ -94,8 +97,8 @@ export const useProducts = (
       if (!cached || cached.length === 0) return false;
 
       const filtered = filterAndSortCachedProducts(cached, search, sortField, sortOrder, categoryId);
-      const from = currentPage * PAGE_SIZE;
-      const to = from + PAGE_SIZE;
+      const from = currentPage * effectivePageSize;
+      const to = from + effectivePageSize;
       const pageSlice = filtered.slice(from, to);
 
       if (isInitial) {
@@ -111,7 +114,7 @@ export const useProducts = (
       setHasMore(to < filtered.length);
       return true;
     },
-    [catalogId, search, sortField, sortOrder, categoryId]
+    [catalogId, search, sortField, sortOrder, categoryId, effectivePageSize]
   );
 
   const getProducts = useCallback(
@@ -153,8 +156,8 @@ export const useProducts = (
         syncCatalogForOffline(catalogId);
       }
 
-      const from = currentPage * PAGE_SIZE;
-      const to = from + PAGE_SIZE - 1;
+      const from = currentPage * effectivePageSize;
+      const to = from + effectivePageSize - 1;
 
       try {
         let query = supabase.from('products').select('*').eq('catalog_id', catalogId);
@@ -172,7 +175,7 @@ export const useProducts = (
           query = query.or(searchFilter);
         }
 
-        if (sortField === 'position') {
+        if (sortField === 'position' || sortField === 'category') {
           query = query
             .order('is_out_of_stock', { ascending: true })
             .order('is_featured', { ascending: false })
@@ -206,7 +209,7 @@ export const useProducts = (
           upsertCatalogProductsInCache(catalogId, newProducts);
         }
 
-        setHasMore(newProducts.length === PAGE_SIZE);
+        setHasMore(newProducts.length === effectivePageSize);
       } catch (err: any) {
         if (seq !== requestSeqRef.current) return;
         if (!hadCached) {
@@ -222,7 +225,7 @@ export const useProducts = (
         }
       }
     },
-    [catalogId, search, sortField, sortOrder, categoryId, loadFromOfflineCache]
+    [catalogId, search, sortField, sortOrder, categoryId, effectivePageSize, loadFromOfflineCache]
   );
 
   const loadMore = useCallback(() => {
@@ -400,10 +403,14 @@ export const useProducts = (
 
   const updateProductsOrder = async (newProducts: Product[]) => {
     const oldProducts = [...products];
-    setProducts(newProducts);
+    const productsWithPositions = newProducts.map((p, index) => ({
+      ...p,
+      position: index,
+    }));
+    setProducts(productsWithPositions);
 
     try {
-      const updates = newProducts.map((p, index) => ({
+      const updates = productsWithPositions.map((p) => ({
         id: p.id,
         catalog_id: catalogId!,
         name: p.name,
@@ -413,7 +420,7 @@ export const useProducts = (
         price: p.price,
         currency: p.currency,
         imagen_url: p.imagen_url,
-        position: index,
+        position: p.position,
         is_active: p.is_active,
         is_featured: Boolean(p.is_featured),
         badges: Array.isArray(p.badges) ? p.badges : [],
@@ -424,7 +431,7 @@ export const useProducts = (
       const { error } = await supabase.from('products').upsert(updates);
       if (error) throw error;
       if (catalogId) {
-        await upsertCatalogProductsInCache(catalogId, newProducts);
+        await upsertCatalogProductsInCache(catalogId, productsWithPositions);
       }
     } catch (err: any) {
       setProducts(oldProducts);

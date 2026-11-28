@@ -8,6 +8,7 @@ vi.mock('../../lib/supabase', () => {
   const queryBuilder: any = {
     select: vi.fn().mockReturnThis(),
     update: vi.fn().mockReturnThis(),
+    upsert: vi.fn().mockResolvedValue({ data: [], error: null }),
     in: vi.fn().mockResolvedValue({ data: [], error: null }),
     eq: vi.fn().mockReturnThis(),
     is: vi.fn().mockReturnThis(),
@@ -145,6 +146,66 @@ describe('useProducts hook', () => {
         expect.objectContaining({ id: 'prod-1', category_id: 5 }),
         expect.objectContaining({ id: 'prod-2', category_id: 5 }),
         expect.objectContaining({ id: 'prod-3', category_id: 2 }),
+      ])
+    );
+  });
+
+  it('cuando sortField es category o loadAll es true carga hasta 1000 productos y no ordena por columna category', async () => {
+    const qb = (supabase as any)._queryBuilder;
+    qb.range.mockResolvedValueOnce({ data: [], error: null });
+
+    const { result } = renderHook(() =>
+      useProducts('catalog-123', '', 'category', 'asc', null, { loadAll: true })
+    );
+
+    await act(async () => {
+      await result.current.getProducts(true);
+    });
+
+    expect(qb.range).toHaveBeenCalledWith(0, 999);
+    const orderedColumns = qb.order.mock.calls.map((c: any[]) => c[0]);
+    expect(orderedColumns).not.toContain('category');
+    expect(orderedColumns).toContain('position');
+  });
+
+  it('updateProductsOrder persiste nuevas posiciones y category_id en Supabase y caché offline', async () => {
+    const initialProducts = [
+      { id: 'p1', name: 'Uno', price: 10, currency: 'USD', position: 0, is_active: true, is_out_of_stock: false, category_id: 1 },
+      { id: 'p2', name: 'Dos', price: 20, currency: 'USD', position: 1, is_active: true, is_out_of_stock: false, category_id: 2 },
+    ];
+
+    const qb = (supabase as any)._queryBuilder;
+    qb.range.mockResolvedValueOnce({ data: initialProducts, error: null });
+    qb.upsert.mockResolvedValueOnce({ data: [], error: null });
+
+    const { result } = renderHook(() => useProducts('catalog-123'));
+
+    await act(async () => {
+      await result.current.getProducts(true);
+    });
+
+    const reordered = [
+      { ...initialProducts[1], category_id: 1 },
+      initialProducts[0],
+    ];
+
+    await act(async () => {
+      await result.current.updateProductsOrder(reordered as any);
+    });
+
+    expect(qb.upsert).toHaveBeenCalledWith([
+      expect.objectContaining({ id: 'p2', position: 0, category_id: 1 }),
+      expect.objectContaining({ id: 'p1', position: 1, category_id: 1 }),
+    ]);
+    expect(result.current.products.map((p) => ({ id: p.id, position: p.position, category_id: p.category_id }))).toEqual([
+      { id: 'p2', position: 0, category_id: 1 },
+      { id: 'p1', position: 1, category_id: 1 },
+    ]);
+    expect(offlineCache.upsertCatalogProductsInCache).toHaveBeenLastCalledWith(
+      'catalog-123',
+      expect.arrayContaining([
+        expect.objectContaining({ id: 'p2', position: 0, category_id: 1 }),
+        expect.objectContaining({ id: 'p1', position: 1, category_id: 1 }),
       ])
     );
   });

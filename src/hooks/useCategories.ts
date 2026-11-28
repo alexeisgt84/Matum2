@@ -113,22 +113,26 @@ export const useCategories = (catalogId?: string) => {
 
   const updateCategoriesOrder = async (newCategories: Category[]) => {
     const oldCategories = [...categories];
-    setCategories(newCategories);
+    const reorderedCategories = newCategories.map((c, index) => ({
+      ...c,
+      display_order: index,
+    }));
+    setCategories(reorderedCategories);
 
     try {
-      const updates = newCategories.map((c, index) => ({
+      const updates = reorderedCategories.map((c) => ({
         id: c.id,
         catalog_id: catalogId!,
         name: c.name,
         icon: c.icon,
-        display_order: index,
+        display_order: c.display_order,
         is_active: c.is_active,
       }));
 
       const { error } = await supabase.from('categories').upsert(updates);
       if (error) throw error;
       if (catalogId) {
-        await saveCatalogCategoriesToCache(catalogId, newCategories);
+        await saveCatalogCategoriesToCache(catalogId, reorderedCategories);
       }
     } catch (err: any) {
       console.error('Error al ordenar categorías:', err);
