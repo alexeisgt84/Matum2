@@ -13,6 +13,8 @@ const {
   mockGetMessages,
   mockGetLinkedGroups,
   mockGetAppUrl,
+  mockShareContent,
+  mockGetOrCreateShortLink,
   mockNoop,
   mockSendingIds,
   mockUser,
@@ -30,6 +32,8 @@ const {
   mockGetMessages: vi.fn().mockResolvedValue(undefined),
   mockGetLinkedGroups: vi.fn().mockResolvedValue(undefined),
   mockGetAppUrl: () => 'https://nazaar.shop',
+  mockShareContent: vi.fn().mockResolvedValue(undefined),
+  mockGetOrCreateShortLink: vi.fn().mockResolvedValue('https://nazaar.shop/s/SHORT1'),
   mockNoop: vi.fn(),
   mockSendingIds: new Set<string>(),
   mockUser: { id: 'user-1', phone: '5350000000', plan: 'pro', referral_code: 'REF1' },
@@ -46,7 +50,7 @@ const {
       description: 'Fuerte',
       price: 150,
       currency: 'CUP',
-      imagen_url: null,
+      imagen_url: 'https://cdn.test/p1.jpg',
       position: 0,
       is_active: true,
       is_featured: false,
@@ -64,7 +68,7 @@ const {
       description: 'Casera',
       price: 100,
       currency: 'CUP',
-      imagen_url: null,
+      imagen_url: 'https://cdn.test/p2.jpg',
       position: 1,
       is_active: true,
       is_featured: false,
@@ -143,6 +147,9 @@ vi.mock('../../../lib/supabase', () => {
     follow_code: 'MAT-001',
     usd_to_cup_rate: 300,
     cup_to_usd_rate: 0.0033,
+    share_template: '🔥 *{product_name}* · {product_price} {product_currency}\n🔗 {product_url}',
+    multi_share_template:
+      '✨ *{catalog_name}* ({products_count} productos) ✨\n\n{products_list}\n\n🔗 {store_url}',
   };
   return {
     supabase: {
@@ -179,6 +186,9 @@ vi.mock('../../../lib/offlineCache', () => ({
     slug: 'tienda-demo',
     is_active: true,
     is_public: true,
+    share_template: '🔥 *{product_name}* · {product_price} {product_currency}\n🔗 {product_url}',
+    multi_share_template:
+      '✨ *{catalog_name}* ({products_count} productos) ✨\n\n{products_list}\n\n🔗 {store_url}',
   }),
   saveCatalogToCache: vi.fn().mockResolvedValue(undefined),
   getCatalogProductsFromCache: vi.fn().mockResolvedValue(null),
@@ -296,6 +306,12 @@ vi.mock('../../../components/catalogs/NemuImportModal', () => ({
 vi.mock('../../../components/products/ManageCategoriesModal', () => ({
   ManageCategoriesModal: () => null,
 }));
+vi.mock('../../../lib/share', () => ({
+  shareContent: mockShareContent,
+}));
+vi.mock('../../../lib/shortLinks', () => ({
+  getOrCreateShortLink: mockGetOrCreateShortLink,
+}));
 
 const renderPage = () =>
   render(
@@ -385,5 +401,67 @@ describe('CatalogDetailPage - organización por categoría', () => {
 
     expect(mockUpdateCategoriesOrder).toHaveBeenCalledTimes(1);
     expect(mockUpdateCategoriesOrder.mock.calls[0][0].map((c: any) => c.id)).toEqual([2, 1]);
+  });
+});
+
+describe('CatalogDetailPage - compartir selección múltiple', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+  });
+
+  it('usa multi_share_template e incluye las imágenes cuando se seleccionan 2 productos', async () => {
+    renderPage();
+
+    const selectCafe = await screen.findByRole('button', { name: 'Seleccionar Café Espresso' });
+    const selectEmpanada = screen.getByRole('button', { name: 'Seleccionar Empanada' });
+
+    fireEvent.click(selectCafe);
+    fireEvent.click(selectEmpanada);
+
+    const shareButton = await screen.findByRole('button', { name: 'Compartir' });
+    fireEvent.click(shareButton);
+
+    await waitFor(() => {
+      expect(mockShareContent).toHaveBeenCalledTimes(1);
+    });
+
+    expect(mockGetOrCreateShortLink).not.toHaveBeenCalled();
+    expect(mockShareContent).toHaveBeenCalledWith({
+      title: 'Tienda Demo',
+      text:
+        '✨ *Tienda Demo* (2 productos) ✨\n\n' +
+        '🛍️ *Café Espresso*\n💵 150 CUP\nFuerte\n\n' +
+        '🛍️ *Empanada*\n💵 100 CUP\nCasera\n\n' +
+        '🔗 https://nazaar.shop/tienda-demo?ref=REF1',
+      imageUrls: ['https://cdn.test/p1.jpg', 'https://cdn.test/p2.jpg'],
+    });
+  });
+
+  it('usa share_template y resuelve enlace corto cuando en selección múltiple hay 1 solo producto', async () => {
+    renderPage();
+
+    const selectCafe = await screen.findByRole('button', { name: 'Seleccionar Café Espresso' });
+    fireEvent.click(selectCafe);
+
+    const shareButton = await screen.findByRole('button', { name: 'Compartir' });
+    fireEvent.click(shareButton);
+
+    await waitFor(() => {
+      expect(mockShareContent).toHaveBeenCalledTimes(1);
+    });
+
+    expect(mockGetOrCreateShortLink).toHaveBeenCalledWith({
+      baseUrl: 'https://nazaar.shop',
+      catalogId: 'cat-1',
+      productId: 'p1',
+      referralCode: 'REF1',
+      fallbackUrl: 'https://nazaar.shop/tienda-demo/p/p1?ref=REF1',
+    });
+    expect(mockShareContent).toHaveBeenCalledWith({
+      title: 'Café Espresso',
+      text: '🔥 *Café Espresso* · 150 CUP\n🔗 https://nazaar.shop/s/SHORT1',
+      imageUrls: ['https://cdn.test/p1.jpg'],
+    });
   });
 });

@@ -55,6 +55,14 @@ import {
 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { shareContent } from '../../lib/share';
+import {
+  formatMultiProductShareText,
+  formatProductShareText,
+  getProductSharePriceInfo,
+  shareTemplateUsesProductUrl,
+} from '../../lib/shareTemplate';
+import { getOrCreateShortLink } from '../../lib/shortLinks';
+import { getAppBaseUrl } from '../../lib/urlHelper';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { useProducts } from '../../hooks/useProducts';
@@ -96,6 +104,8 @@ import {
   sortCategoriesByOrder,
   sortProductsByCategory,
   reorderProductsInGroups,
+  filterCategoriesByQuery,
+  normalizeCategorySearchText,
 } from '../../lib/productCategories';
 
 type View = 'individual' | 'sequences' | 'products' | 'groups';
@@ -411,7 +421,14 @@ export const CatalogDetailPage = () => {
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
   const [isBulkCategoryModalOpen, setIsBulkCategoryModalOpen] = useState(false);
   const [bulkCategorySelection, setBulkCategorySelection] = useState<number | 'none' | null>(null);
+  const [bulkCategorySearchQuery, setBulkCategorySearchQuery] = useState('');
   const [isBulkAssigningCategory, setIsBulkAssigningCategory] = useState(false);
+
+  useEffect(() => {
+    if (!isBulkCategoryModalOpen) {
+      setBulkCategorySearchQuery('');
+    }
+  }, [isBulkCategoryModalOpen]);
   
   const sentinelRef = useRef<HTMLDivElement>(null);
 
@@ -1365,31 +1382,96 @@ export const CatalogDetailPage = () => {
   };
 
   const handleBulkShare = async () => {
-    let text = '';
+    const selectedProducts = selectedProductIds
+      .map((id) => products.find((prod) => prod.id === id))
+      .filter((p): p is Product => Boolean(p));
+    const selectedMessages = selectedMessageIds
+      .map((id) => messages.find((msg) => msg.id === id))
+      .filter((m): m is WhatsAppMessage => Boolean(m));
+
+    if (selectedProducts.length === 0 && selectedMessages.length === 0) return;
+
     const imageUrls: string[] = [];
-    
-    selectedProductIds.forEach(id => {
-      const p = products.find(prod => prod.id === id);
-      if (p) {
-        if (p.imagen_url) imageUrls.push(p.imagen_url);
-        text += `🛍️ *${p.name}*\n${p.price} ${p.currency}\n${p.description || ''}\n\n`;
-      }
+    const baseUrl = getAppUrl() || getAppBaseUrl();
+    const affiliateParam = user?.referral_code ? `?ref=${user.referral_code}` : '';
+    const storeUrl = catalog?.slug ? `${baseUrl}/${catalog.slug}${affiliateParam}` : '';
+    const priceOptions = {
+      ownerPlan: catalogPlan,
+      displayCurrency: catalog?.display_currency,
+      usdToCupRate: catalog?.usd_to_cup_rate,
+      cupToUsdRate: catalog?.cup_to_usd_rate,
+    };
+
+    const sections: string[] = [];
+
+    if (selectedProducts.length === 1) {
+      const product = selectedProducts[0];
+      if (product.imagen_url) imageUrls.push(product.imagen_url);
+      const { priceText, currencyText } = getProductSharePriceInfo(product, priceOptions);
+      const longProductUrl = catalog?.slug
+        ? `${baseUrl}/${catalog.slug}/p/${product.id}${affiliateParam}`
+        : '';
+      const targetCatalogId = catalog?.id || product.catalog_id;
+      const productUrl =
+        catalog?.slug && targetCatalogId && shareTemplateUsesProductUrl(catalog?.share_template)
+          ? await getOrCreateShortLink({
+              baseUrl,
+              catalogId: targetCatalogId,
+              productId: product.id,
+              referralCode: user?.referral_code,
+              fallbackUrl: longProductUrl,
+            })
+          : longProductUrl;
+
+      const productText = formatProductShareText({
+        shareTemplate: catalog?.share_template,
+        productName: product.name,
+        productDescription: product.description,
+        priceText,
+        currencyText,
+        catalogName: catalog?.name,
+        contactNumber: user?.phone,
+        productUrl,
+        storeUrl,
+      });
+      if (productText) sections.push(productText);
+    } else if (selectedProducts.length > 1) {
+      const multiItems = selectedProducts.map((product) => {
+        if (product.imagen_url) imageUrls.push(product.imagen_url);
+        const { priceText, currencyText } = getProductSharePriceInfo(product, priceOptions);
+        return {
+          name: product.name,
+          description: product.description,
+          priceText,
+          currencyText,
+        };
+      });
+
+      const multiText = formatMultiProductShareText({
+        multiShareTemplate: catalog?.multi_share_template,
+        products: multiItems,
+        catalogName: catalog?.name,
+        contactNumber: user?.phone,
+        storeUrl,
+      });
+      if (multiText) sections.push(multiText);
+    }
+
+    selectedMessages.forEach((m) => {
+      if (m.image_url) imageUrls.push(m.image_url);
+      sections.push(`💬 *${m.name}*\n${m.content || ''}`.trim());
     });
 
-    selectedMessageIds.forEach(id => {
-      const m = messages.find(msg => msg.id === id);
-      if (m) {
-        if (m.image_url) imageUrls.push(m.image_url);
-        text += `💬 *${m.name}*\n${m.content || ''}\n\n`;
-      }
-    });
-
-    if (!text) return;
+    const finalText = sections.filter(Boolean).join('\n\n').trim();
+    if (!finalText) return;
 
     await shareContent({
-      title: 'Selección de Catálogo',
-      text: text.trim(),
-      imageUrls: imageUrls
+      title:
+        selectedProducts.length === 1 && selectedMessages.length === 0
+          ? selectedProducts[0].name
+          : catalog?.name || 'Selección de Catálogo',
+      text: finalText,
+      imageUrls,
     });
   };
 
@@ -2588,6 +2670,33 @@ export const CatalogDetailPage = () => {
             )}
           </div>
 
+          {categories.length > 0 && (
+            <div className="relative">
+              <Search
+                size={15}
+                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-secondary pointer-events-none"
+              />
+              <input
+                type="text"
+                value={bulkCategorySearchQuery}
+                onChange={(e) => setBulkCategorySearchQuery(e.target.value)}
+                placeholder="Buscar categoría..."
+                aria-label="Buscar categoría"
+                className="w-full h-10 pl-9 pr-9 rounded-xl bg-surface-hover/50 border border-border text-sm text-primary placeholder:text-secondary/60 focus:outline-none focus:border-accent focus:bg-background transition-all"
+              />
+              {bulkCategorySearchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setBulkCategorySearchQuery('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-secondary hover:text-primary p-1 rounded-full cursor-pointer"
+                  title="Limpiar búsqueda"
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+          )}
+
           <div className="space-y-1.5 max-h-[55vh] overflow-y-auto pr-0.5">
             {categories.length === 0 && (
               <div className="p-4 rounded-2xl border border-dashed border-border bg-surface-hover/30 text-center space-y-2 mb-2">
@@ -2608,62 +2717,96 @@ export const CatalogDetailPage = () => {
               </div>
             )}
 
-            {categories.map((cat) => {
-              const isSelected = bulkCategorySelection === cat.id;
+            {(() => {
+              const filteredBulkCategories = filterCategoriesByQuery(
+                categories,
+                bulkCategorySearchQuery
+              );
+              const normalizedBulkSearch = normalizeCategorySearchText(bulkCategorySearchQuery);
+              const showNoneOption =
+                !normalizedBulkSearch ||
+                'sin categoria quitar categoria'.includes(normalizedBulkSearch);
+
               return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => setBulkCategorySelection(cat.id)}
-                  disabled={isBulkAssigningCategory}
-                  className={`w-full px-3.5 py-2.5 rounded-xl border flex items-center justify-between transition-all text-left cursor-pointer ${
-                    isSelected
-                      ? 'bg-accent/15 border-accent text-accent font-bold shadow-sm'
-                      : 'bg-surface-hover/40 border-border hover:bg-surface-hover text-primary'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 min-w-0 flex-1 pr-2">
-                    <div
-                      className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${
-                        isSelected
-                          ? 'bg-accent/20 border-accent/40 text-accent'
-                          : 'bg-surface border-border text-accent'
+                <>
+                  {filteredBulkCategories.map((cat) => {
+                    const isSelected = bulkCategorySelection === cat.id;
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => setBulkCategorySelection(cat.id)}
+                        disabled={isBulkAssigningCategory}
+                        className={`w-full px-3.5 py-2.5 rounded-xl border flex items-center justify-between transition-all text-left cursor-pointer ${
+                          isSelected
+                            ? 'bg-accent/15 border-accent text-accent font-bold shadow-sm'
+                            : 'bg-surface-hover/40 border-border hover:bg-surface-hover text-primary'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1 pr-2">
+                          <div
+                            className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${
+                              isSelected
+                                ? 'bg-accent/20 border-accent/40 text-accent'
+                                : 'bg-surface border-border text-accent'
+                            }`}
+                          >
+                            <CategoryIcon name={cat.icon} size={16} />
+                          </div>
+                          <span className="text-sm truncate">{cat.name}</span>
+                        </div>
+                        {isSelected && <Check size={16} className="text-accent shrink-0" />}
+                      </button>
+                    );
+                  })}
+
+                  {/* Opción para quitar categoría */}
+                  {showNoneOption && (
+                    <button
+                      type="button"
+                      onClick={() => setBulkCategorySelection('none')}
+                      disabled={isBulkAssigningCategory}
+                      className={`w-full px-3.5 py-2.5 rounded-xl border flex items-center justify-between transition-all text-left cursor-pointer ${
+                        bulkCategorySelection === 'none'
+                          ? 'bg-accent/15 border-accent text-accent font-bold shadow-sm'
+                          : 'bg-surface-hover/40 border-border hover:bg-surface-hover text-secondary hover:text-primary'
                       }`}
                     >
-                      <CategoryIcon name={cat.icon} size={16} />
-                    </div>
-                    <span className="text-sm truncate">{cat.name}</span>
-                  </div>
-                  {isSelected && <Check size={16} className="text-accent shrink-0" />}
-                </button>
-              );
-            })}
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1 pr-2">
+                        <div
+                          className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${
+                            bulkCategorySelection === 'none'
+                              ? 'bg-accent/20 border-accent/40 text-accent'
+                              : 'bg-surface border-border text-secondary/70'
+                          }`}
+                        >
+                          <Tag size={15} />
+                        </div>
+                        <span className="text-sm truncate">Sin categoría (quitar categoría)</span>
+                      </div>
+                      {bulkCategorySelection === 'none' && <Check size={16} className="text-accent shrink-0" />}
+                    </button>
+                  )}
 
-            {/* Opción para quitar categoría */}
-            <button
-              type="button"
-              onClick={() => setBulkCategorySelection('none')}
-              disabled={isBulkAssigningCategory}
-              className={`w-full px-3.5 py-2.5 rounded-xl border flex items-center justify-between transition-all text-left cursor-pointer ${
-                bulkCategorySelection === 'none'
-                  ? 'bg-accent/15 border-accent text-accent font-bold shadow-sm'
-                  : 'bg-surface-hover/40 border-border hover:bg-surface-hover text-secondary hover:text-primary'
-              }`}
-            >
-              <div className="flex items-center gap-2.5 min-w-0 flex-1 pr-2">
-                <div
-                  className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${
-                    bulkCategorySelection === 'none'
-                      ? 'bg-accent/20 border-accent/40 text-accent'
-                      : 'bg-surface border-border text-secondary/70'
-                  }`}
-                >
-                  <Tag size={15} />
-                </div>
-                <span className="text-sm truncate">Sin categoría (quitar categoría)</span>
-              </div>
-              {bulkCategorySelection === 'none' && <Check size={16} className="text-accent shrink-0" />}
-            </button>
+                  {categories.length > 0 &&
+                    filteredBulkCategories.length === 0 &&
+                    !showNoneOption && (
+                      <div className="py-6 px-3 text-center space-y-2 border border-dashed border-border rounded-2xl bg-surface-hover/20">
+                        <p className="text-xs font-semibold text-secondary">
+                          No se encontraron categorías para "{bulkCategorySearchQuery.trim()}"
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setBulkCategorySearchQuery('')}
+                          className="text-xs font-bold text-accent hover:underline cursor-pointer"
+                        >
+                          Limpiar búsqueda
+                        </button>
+                      </div>
+                    )}
+                </>
+              );
+            })()}
           </div>
         </div>
       </Modal>

@@ -438,7 +438,7 @@ export const PublicProductPage: React.FC = () => {
           supabase
             .from('products')
             .select(
-              'id, catalog_id, name, description, price, currency, price_cup, price_usd, imagen_url, is_out_of_stock, stock_status, category_id, commission_amount, commission_currency, delivery_cost, delivery_currency, delivery_time_value, delivery_time_unit, is_active, contact_phone, sender_name, is_featured, badges, details_and_dimensions, care_and_maintenance'
+              'id, catalog_id, name, description, price, currency, price_cup, price_usd, imagen_url, is_out_of_stock, stock_status, category_id, commission_amount, commission_currency, delivery_cost, delivery_currency, delivery_time_value, delivery_time_unit, is_active, contact_phone, sender_name, is_featured, badges, new_badge_assigned_at, created_at, details_and_dimensions, care_and_maintenance'
             )
             .eq('id', productId)
             .eq('catalog_id', catData.id)
@@ -446,7 +446,7 @@ export const PublicProductPage: React.FC = () => {
           supabase
             .from('products')
             .select(
-              'id, catalog_id, name, description, price, currency, price_cup, price_usd, imagen_url, is_out_of_stock, stock_status, category_id, commission_amount, commission_currency, delivery_cost, delivery_currency, delivery_time_value, delivery_time_unit, is_active, position, contact_phone, sender_name, is_featured, badges, details_and_dimensions, care_and_maintenance'
+              'id, catalog_id, name, description, price, currency, price_cup, price_usd, imagen_url, is_out_of_stock, stock_status, category_id, commission_amount, commission_currency, delivery_cost, delivery_currency, delivery_time_value, delivery_time_unit, is_active, position, contact_phone, sender_name, is_featured, badges, new_badge_assigned_at, created_at, details_and_dimensions, care_and_maintenance'
             )
             .eq('catalog_id', catData.id)
             .eq('is_active', true)
@@ -1023,6 +1023,7 @@ export const PublicProductPage: React.FC = () => {
 
               <ProductBadgesOverlay
                 badges={product.badges}
+                badgeContext={product}
                 isFeatured={product.is_featured}
                 size="md"
                 className="-top-1.5 right-4"

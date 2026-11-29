@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ProductBadgesOverlay, ProductBadgesInline } from '../ProductBadges';
+import { getEffectiveProductBadges, isNewBadgeExpired } from '../../../constants/productBadges';
 import { ProductCard as StoreProductCard } from '../../store/ProductCard';
 import { ProductFormModal } from '../ProductFormModal';
 import type { PublicProduct } from '../../../types/store';
@@ -172,5 +173,53 @@ describe('ProductBadges components', () => {
 
     expect(onSaveBadges).toHaveBeenCalledWith(baseAdminProduct, ['new']);
     expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('autoquita la etiqueta nuevo pasado 3 días de estar publicado pero la mantiene antes o si no está publicado', () => {
+    const nowMs = Date.parse('2026-11-28T12:00:00Z');
+    const twoDaysAgo = '2026-11-26T12:00:01Z';
+    const threeDaysAgo = '2026-11-25T12:00:00Z';
+
+    expect(
+      isNewBadgeExpired({ is_active: true, created_at: twoDaysAgo }, nowMs)
+    ).toBe(false);
+    expect(
+      getEffectiveProductBadges(['new'], { is_active: true, created_at: twoDaysAgo }, nowMs)
+    ).toEqual(['new']);
+
+    // Al cumplir exactamente 3 días publicado, 'new' expira
+    expect(
+      isNewBadgeExpired({ is_active: true, created_at: threeDaysAgo }, nowMs)
+    ).toBe(true);
+    expect(
+      getEffectiveProductBadges(['new'], { is_active: true, created_at: threeDaysAgo }, nowMs)
+    ).toEqual([]);
+
+    // Si se asignó después (new_badge_assigned_at), cuenta desde esa fecha
+    expect(
+      getEffectiveProductBadges(
+        ['new'],
+        { is_active: true, created_at: '2026-11-01T00:00:00Z', new_badge_assigned_at: twoDaysAgo },
+        nowMs
+      )
+    ).toEqual(['new']);
+
+    // Si está inactivo (borrador), no expira
+    expect(
+      getEffectiveProductBadges(['new'], { is_active: false, created_at: threeDaysAgo }, nowMs)
+    ).toEqual(['new']);
+
+    // Otras etiquetas no expiran tras 3 días
+    expect(
+      getEffectiveProductBadges(['on_sale'], { is_active: true, created_at: threeDaysAgo }, nowMs)
+    ).toEqual(['on_sale']);
+
+    const { container } = render(
+      <ProductBadgesOverlay
+        badges={['new']}
+        badgeContext={{ is_active: true, created_at: '2020-01-01T00:00:00Z' }}
+      />
+    );
+    expect(container).toBeEmptyDOMElement();
   });
 });

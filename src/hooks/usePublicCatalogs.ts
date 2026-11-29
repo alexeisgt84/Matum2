@@ -127,6 +127,9 @@ export const usePublicCatalogs = () => {
           `)
           .eq('is_public', true)
           .eq('is_active', true)
+          .eq('products.is_active', true)
+          .eq('products.is_out_of_stock', false)
+          .neq('products.stock_status', 'out_of_stock')
           .order('views_count', { ascending: false })
           .order('created_at', { ascending: false });
 

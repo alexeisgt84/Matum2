@@ -5,6 +5,7 @@ import { Edit3, Trash2, Tag, Coins, Send, PackageX, PackageCheck, GripVertical, 
 import { shareContent } from '../../lib/share';
 import {
   formatProductShareText,
+  getProductSharePriceInfo,
   shareTemplateUsesProductUrl,
 } from '../../lib/shareTemplate';
 import { getOrCreateShortLink } from '../../lib/shortLinks';
@@ -67,36 +68,13 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   appUrl,
   referralCode
 }) => {
-  const getDisplayPriceInfo = () => {
-    const price = product.price;
-    const currency = product.currency;
-    if (price === null) return { priceText: 'Consultar', currencyText: '' };
-
-    const hasDuality = ownerPlan && ownerPlan !== 'free';
-    if (!hasDuality || !displayCurrency || displayCurrency === 'original') {
-      return { priceText: `${price.toLocaleString()}`, currencyText: currency };
-    }
-
-    const usdToCup = Number(usdToCupRate) || 1.0;
-    const cupToUsd = Number(cupToUsdRate) || 1.0;
-
-    const pUsd = product.price_usd !== null && product.price_usd !== undefined ? product.price_usd : (currency === 'USD' ? price : price * cupToUsd);
-    const pCup = product.price_cup !== null && product.price_cup !== undefined ? product.price_cup : (currency === 'CUP' ? price : price * usdToCup);
-
-    switch (displayCurrency) {
-      case 'usd':
-        return { priceText: `${pUsd.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`, currencyText: 'USD' };
-      case 'cup':
-        return { priceText: `${pCup.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`, currencyText: 'CUP' };
-      case 'both':
-        return { 
-          priceText: `${pUsd.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })} USD / ${pCup.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`, 
-          currencyText: 'CUP' 
-        };
-      default:
-        return { priceText: `${price.toLocaleString()}`, currencyText: currency };
-    }
-  };
+  const getDisplayPriceInfo = () =>
+    getProductSharePriceInfo(product, {
+      ownerPlan,
+      displayCurrency,
+      usdToCupRate,
+      cupToUsdRate,
+    });
 
   const renderAdminProductPrice = () => {
     const price = product.price;
@@ -192,6 +170,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       {/* Checkbox de Selección */}
       <button
         onClick={() => onSelect?.(product.id)}
+        aria-label={`Seleccionar ${product.name}`}
         className={`absolute -top-1.5 -left-1.5 z-20 w-5 h-5 rounded-full border flex items-center justify-center transition-all shadow ${
           isSelected 
             ? 'bg-accent border-accent text-accent-text scale-105' 
@@ -325,6 +304,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           </div>
           <ProductBadgesOverlay
             badges={product.badges}
+            badgeContext={product}
             size="xs"
             compact
           />
@@ -378,6 +358,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             ) : null}
             <ProductBadgesInline
               badges={product.badges}
+              badgeContext={product}
             />
             {product.is_discontinued && (
               <span className="text-[8px] bg-red-500/10 text-red-400 px-1.5 py-0.5 rounded-full font-black uppercase tracking-wider animate-pulse">

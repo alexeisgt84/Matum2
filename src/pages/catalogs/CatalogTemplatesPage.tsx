@@ -8,6 +8,7 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { RichTextarea } from '../../components/ui/RichTextarea';
 import type { RichTextareaHandle } from '../../types/ui';
 import { toast } from 'react-hot-toast';
+import { DEFAULT_MULTI_SHARE_TEMPLATE } from '../../lib/shareTemplate';
 
 interface TemplateSectionProps {
   id: string;
@@ -85,6 +86,7 @@ export const CatalogTemplatesPage = () => {
   const [form, setForm] = useState({
     plantilla: '',
     share_template: '',
+    multi_share_template: '',
     out_of_stock_template: '',
     new_product_template: '',
     available_template: '',
@@ -92,6 +94,7 @@ export const CatalogTemplatesPage = () => {
 
   const plantillaRef = useRef<RichTextareaHandle>(null);
   const shareRef = useRef<RichTextareaHandle>(null);
+  const multiShareRef = useRef<RichTextareaHandle>(null);
   const newRef = useRef<RichTextareaHandle>(null);
   const outOfStockRef = useRef<RichTextareaHandle>(null);
   const availableRef = useRef<RichTextareaHandle>(null);
@@ -116,6 +119,7 @@ export const CatalogTemplatesPage = () => {
       setForm({
         plantilla: data.template || '',
         share_template: data.share_template || '✨ *¡Mira este producto!* ✨\n\n🛍️ *{product_name}*\n💵 *Precio:* {product_price} {product_currency}\n\n📝 *Detalles:* {product_description}\n\n🔗 *Ver producto:* {product_url}\n\n💬 Escríbenos para ordenarlo o ver más detalles en el catálogo: *{catalog_name}*',
+        multi_share_template: data.multi_share_template || DEFAULT_MULTI_SHARE_TEMPLATE,
         out_of_stock_template: data.out_of_stock_template || '⚠️ *¡Se agotó!* ⚠️\n\nEl artículo *{product_name}* ha volado y no nos queda stock por el momento.\n\n👉 Mira otros productos similares en nuestro catálogo: *{catalog_name}*',
         new_product_template: data.new_product_template || '🔥 *¡NUEVO INGRESO!* 🔥\n\n🛍️ *{product_name}*\n💵 *Precio:* {product_price} {product_currency}\n\n📝 *Detalles:* {product_description}\n\n🚀 ¡Pide el tuyo ahora escribiéndonos antes de que se agote!',
         available_template: data.available_template || '🎉 *¡DE VUELTA EN STOCK!* 🎉\n\nLo estabas esperando y ya está disponible nuevamente:\n🛍️ *{product_name}*\n💵 *Precio:* {product_price} {product_currency}\n\n📝 *Detalles:* {product_description}\n\n⚡ Las unidades son muy limitadas. ¡Escríbenos para asegurar el tuyo ahora mismo!',
@@ -152,6 +156,7 @@ export const CatalogTemplatesPage = () => {
             {[
               { id: 'normal', label: 'Normal', border: 'border-[var(--accent)]/50', text: 'text-[var(--accent)]' },
               { id: 'compartir', label: 'Compartir', border: 'border-pink-500/50', text: 'text-pink-400' },
+              { id: 'compartir-multiple', label: 'Compartir múltiple', border: 'border-cyan-500/50', text: 'text-cyan-400' },
               { id: 'nuevo', label: 'Nuevo', border: 'border-blue-500/50', text: 'text-blue-400' },
               { id: 'agotado', label: 'Agotados', border: 'border-orange-500/50', text: 'text-orange-400' },
               { id: 'disponible', label: 'Disponible', border: 'border-purple-500/50', text: 'text-purple-400' }
@@ -189,7 +194,7 @@ export const CatalogTemplatesPage = () => {
             helperText="Se envía cuando muestras los productos del catálogo."
             tagPrefix="_p"
             sectionRef={plantillaRef}
-            tags={['{product_name}', '{product_description}', '{product_price}', '{product_currency}', '{catalog_name}', '{products_list}', '{contact_number}', '{store_url}']}
+            tags={['{product_name}', '{product_description}', '{product_price}', '{product_currency}', '{product_url}', '{catalog_name}', '{products_list}', '{contact_number}', '{store_url}']}
           />
 
           <TemplateSection 
@@ -208,6 +213,25 @@ export const CatalogTemplatesPage = () => {
             helperText="Plantilla personalizada para compartir productos individualmente."
             tagPrefix="_s"
             sectionRef={shareRef}
+          />
+
+          <TemplateSection 
+            id="compartir-multiple"
+            label="Compartir múltiple"
+            classes={{ 
+              text: 'text-cyan-500', 
+              border: 'border-cyan-500/20',
+              hoverText: 'hover:text-cyan-500',
+              hoverBorder: 'hover:border-cyan-500/30',
+              hoverBg: 'hover:bg-cyan-500/10'
+            }}
+            value={form.multi_share_template}
+            onChange={(val) => setForm({ ...form, multi_share_template: val })}
+            info="Esta plantilla se usará al compartir varios productos seleccionados a la vez desde el catálogo. Si seleccionas solo 1 producto, se usará la plantilla Compartir."
+            helperText="Plantilla para compartir múltiples productos sin repetir encabezados ni despedidas."
+            tagPrefix="_ms"
+            sectionRef={multiShareRef}
+            tags={['{products_list}', '{products_count}', '{catalog_name}', '{contact_number}', '{store_url}']}
           />
 
           <TemplateSection 

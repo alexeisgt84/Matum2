@@ -120,6 +120,7 @@ describe('FollowedCatalogsPage', () => {
             if (opts?.head) {
               const countBuilder: any = {
                 eq: vi.fn(() => countBuilder),
+                neq: vi.fn(() => countBuilder),
                 then: (resolve: any) => resolve({ count: 3, error: null }),
               };
               return countBuilder;

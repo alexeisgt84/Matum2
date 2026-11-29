@@ -7,6 +7,7 @@ vi.mock('../../lib/supabase', () => {
   const queryBuilder: any = {
     select: vi.fn().mockReturnThis(),
     eq: vi.fn().mockReturnThis(),
+    neq: vi.fn().mockReturnThis(),
     order: vi.fn().mockReturnThis(),
   };
 
@@ -82,6 +83,9 @@ describe('usePublicCatalogs hook', () => {
     expect(result.current.publicCatalogs).toHaveLength(2);
     expect(result.current.publicCatalogs.find((c) => c.id === 'cat-1')?.productCount).toBe(5);
     expect(result.current.publicCatalogs.find((c) => c.id === 'cat-2')?.productCount).toBe(0);
+    expect(qb.eq).toHaveBeenCalledWith('products.is_active', true);
+    expect(qb.eq).toHaveBeenCalledWith('products.is_out_of_stock', false);
+    expect(qb.neq).toHaveBeenCalledWith('products.stock_status', 'out_of_stock');
   });
 
   it('filtra catálogos por término de búsqueda', async () => {

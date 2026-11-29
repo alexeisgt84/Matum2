@@ -13,6 +13,65 @@ const supabase = createClient(supabaseUrl, supabaseKey, {
 const logInfo = (msg: string) => console.log(`[INFO] ${msg}`);
 const logError = (msg: string, err?: any) => console.error(`[ERROR] ${msg}`, err);
 
+const SHORT_CODE_RE = /^[A-Za-z0-9]{4,16}$/;
+const DEFAULT_APP_BASE_URL = 'https://nazaar.shop';
+
+function normalizeBaseUrl(rawUrl?: string | null): string {
+  const trimmed = (rawUrl || '').trim().replace(/\/+$/, '');
+  if (!trimmed) return DEFAULT_APP_BASE_URL;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return `https://${trimmed}`;
+}
+
+function templateUsesProductUrl(template?: string | null): boolean {
+  return Boolean(template && /\{(product_url|product_referral_url)\}/.test(template));
+}
+
+async function fetchAppBaseUrl(): Promise<string> {
+  try {
+    const { data } = await supabase
+      .from('system_settings')
+      .select('value')
+      .eq('key', 'app_url')
+      .maybeSingle();
+    return normalizeBaseUrl(data?.value);
+  } catch {
+    return DEFAULT_APP_BASE_URL;
+  }
+}
+
+async function resolveProductUrl(
+  baseUrl: string,
+  catalogId: string,
+  catalogSlug: string | null | undefined,
+  productId: string,
+  template?: string | null
+): Promise<string> {
+  if (!catalogSlug || !templateUsesProductUrl(template)) {
+    return '';
+  }
+  const fallbackUrl = `${baseUrl}/${catalogSlug}/p/${productId}`;
+  try {
+    const { data, error } = await supabase.rpc('get_or_create_short_link', {
+      p_catalog_id: catalogId,
+      p_product_id: productId,
+      p_referral_code: null,
+    });
+    if (error) {
+      logError(`Error generando short link para producto ${productId}:`, error);
+      return fallbackUrl;
+    }
+    const code = typeof data === 'string' ? data.trim() : '';
+    if (!SHORT_CODE_RE.test(code)) {
+      return fallbackUrl;
+    }
+    return `${baseUrl}/s/${code}`;
+  } catch (err) {
+    logError(`Error inesperado generando short link para producto ${productId}:`, err);
+    return fallbackUrl;
+  }
+}
+
 Deno.serve(async (req) => {
   try {
     console.log('Iniciando generador de secuencias y programados...');
@@ -40,6 +99,7 @@ Deno.serve(async (req) => {
     console.log(`Hora actual evaluada (UTC${offset}): ${currentTimeStr} del ${currentLocalDayStr}`);
 
     let generatedCount = 0;
+    const baseUrl = await fetchAppBaseUrl();
 
     const isSameDayLocal = (dateStringISO: string | null) => {
       if (!dateStringISO) return false;
@@ -68,7 +128,17 @@ Deno.serve(async (req) => {
         .eq('id', catalog.user_id)
         .single();
       const contactNumber = userData?.phone || '';
-      const storeUrl = catalog.slug ? `https://nazaar.shop/${catalog.slug}` : '';
+      const storeUrl = catalog.slug ? `${baseUrl}/${catalog.slug}` : '';
+      const productUrlCache = new Map<string, string>();
+      const getSequenceProductUrl = async (productId: string): Promise<string> => {
+        if (!productUrlCache.has(productId)) {
+          productUrlCache.set(
+            productId,
+            await resolveProductUrl(baseUrl, catalog.id, catalog.slug, productId, catalog.template)
+          );
+        }
+        return productUrlCache.get(productId) || '';
+      };
 
       // Obtener todos los grupos vinculados
       const { data: groups } = await supabase
@@ -156,6 +226,7 @@ Deno.serve(async (req) => {
                 if (item.type === 'catalog_products') {
                   if (products && products.length > 0) {
                     for (const product of products) {
+                      const productUrl = await getSequenceProductUrl(product.id);
                       for (const group of groups) {
                         cumulativeDelayMs += Math.floor(Math.random() * (20000 - 10000 + 1)) + 10000;
                         const productCaption = (catalog.template || '')
@@ -169,7 +240,9 @@ Deno.serve(async (req) => {
                           .replace(/{products_list}/g, productsListText)
                           .replace(/{product_list}/g, productsListText)
                           .replace(/{contact_number}/g, contactNumber)
-                          .replace(/{store_url}/g, storeUrl);
+                          .replace(/{store_url}/g, storeUrl)
+                          .replace(/{product_url}/g, productUrl)
+                          .replace(/{product_referral_url}/g, productUrl);
 
                         const scheduleDate = new Date(now.getTime() + cumulativeDelayMs);
                         queueItems.push({

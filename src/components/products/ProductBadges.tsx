@@ -1,8 +1,9 @@
 import React from 'react';
-import { getProductBadgeDefs } from '../../constants/productBadges';
+import { getProductBadgeDefs, type ProductBadgeTimingContext } from '../../constants/productBadges';
 
 interface ProductBadgesOverlayProps {
   badges?: string[] | null;
+  badgeContext?: ProductBadgeTimingContext | null;
   isFeatured?: boolean;
   size?: 'xs' | 'sm' | 'md';
   compact?: boolean;
@@ -21,11 +22,12 @@ const SIZE_CLASSES: Record<'xs' | 'sm' | 'md', string> = {
  */
 export const ProductBadgesOverlay: React.FC<ProductBadgesOverlayProps> = ({
   badges,
+  badgeContext,
   size = 'sm',
   compact = false,
   className = '',
 }) => {
-  const defs = getProductBadgeDefs(badges);
+  const defs = getProductBadgeDefs(badges, badgeContext);
   if (defs.length === 0) return null;
 
   const badge = defs[0];
@@ -66,6 +68,7 @@ export const ProductBadgesOverlay: React.FC<ProductBadgesOverlayProps> = ({
 
 interface ProductBadgesInlineProps {
   badges?: string[] | null;
+  badgeContext?: ProductBadgeTimingContext | null;
   isFeatured?: boolean;
   className?: string;
 }
@@ -75,9 +78,10 @@ interface ProductBadgesInlineProps {
  */
 export const ProductBadgesInline: React.FC<ProductBadgesInlineProps> = ({
   badges,
+  badgeContext,
   className = '',
 }) => {
-  const defs = getProductBadgeDefs(badges);
+  const defs = getProductBadgeDefs(badges, badgeContext);
   if (defs.length === 0) return null;
 
   const badge = defs[0];

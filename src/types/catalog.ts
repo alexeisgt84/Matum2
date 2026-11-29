@@ -12,6 +12,7 @@ export interface Catalog {
   description: string | null;
   template: string | null;
   share_template: string | null;
+  multi_share_template?: string | null;
   out_of_stock_template: string | null;
   new_product_template: string | null;
   available_template: string | null;
@@ -68,6 +69,7 @@ export interface CatalogForm {
   slogan?: string | null;
   plantilla?: string;
   share_template?: string;
+  multi_share_template?: string;
   out_of_stock_template?: string;
   new_product_template?: string;
   available_template?: string;

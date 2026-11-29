@@ -10,6 +10,7 @@ export interface Product {
   is_active: boolean;
   is_featured?: boolean;
   badges?: string[] | null;
+  new_badge_assigned_at?: string | null;
   is_out_of_stock: boolean;
   stock_status: 'available' | 'out_of_stock';
   created_at: string;

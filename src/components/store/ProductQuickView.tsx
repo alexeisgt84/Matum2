@@ -182,6 +182,7 @@ export const ProductQuickView: React.FC<ProductQuickViewProps> = ({
               </div>
               <ProductBadgesOverlay
                 badges={product.badges}
+                badgeContext={product}
                 size="sm"
                 className="-top-1.5 left-4"
               />

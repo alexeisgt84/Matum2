@@ -108,6 +108,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           {/* Etiquetas comerciales en la esquina superior derecha (sobresalen del borde) */}
           <ProductBadgesOverlay
             badges={product.badges}
+            badgeContext={product}
             isFeatured={product.is_featured}
             size="sm"
           />

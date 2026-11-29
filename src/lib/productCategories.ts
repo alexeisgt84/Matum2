@@ -200,3 +200,22 @@ export function reorderProductsInGroups<
     categoryChanged,
   };
 }
+
+export function normalizeCategorySearchText(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+export function filterCategoriesByQuery<C extends Pick<Category, 'name'>>(
+  categories: C[],
+  query: string
+): C[] {
+  const normalizedQuery = normalizeCategorySearchText(query);
+  if (!normalizedQuery) return categories;
+  return categories.filter((cat) =>
+    normalizeCategorySearchText(cat.name).includes(normalizedQuery)
+  );
+}

@@ -50,6 +50,9 @@ export interface PublicProduct {
   is_out_of_stock: boolean;
   is_featured?: boolean;
   badges?: string[] | null;
+  new_badge_assigned_at?: string | null;
+  created_at?: string | null;
+  is_active?: boolean;
   stock_status: string;
   price_cup?: number | null;
   price_usd?: number | null;

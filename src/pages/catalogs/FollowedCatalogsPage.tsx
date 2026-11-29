@@ -174,7 +174,9 @@ export const FollowedCatalogsPage = () => {
               .from('products')
               .select('*', { count: 'exact', head: true })
               .eq('catalog_id', item.catalog_id)
-              .eq('is_active', true);
+              .eq('is_active', true)
+              .eq('is_out_of_stock', false)
+              .neq('stock_status', 'out_of_stock');
             
             const catWithCount = {
               ...(item.catalogs as unknown as Catalog),
@@ -840,6 +842,7 @@ export const FollowedCatalogsPage = () => {
                               </div>
                               <ProductBadgesOverlay
                                 badges={product.badges}
+                                badgeContext={product}
                                 size="xs"
                                 compact
                               />
@@ -850,6 +853,7 @@ export const FollowedCatalogsPage = () => {
                               <p className="text-secondary text-[11px] truncate mt-1">{product.description || 'Sin descripción'}</p>
                               <ProductBadgesInline
                                 badges={product.badges}
+                                badgeContext={product}
                                 className="mt-1.5"
                               />
                               
@@ -1230,6 +1234,7 @@ export const FollowedCatalogsPage = () => {
                         </div>
                         <ProductBadgesOverlay
                           badges={product.badges}
+                          badgeContext={product}
                           size="xs"
                           compact
                         />
@@ -1240,6 +1245,7 @@ export const FollowedCatalogsPage = () => {
                         <p className="text-secondary text-[11px] truncate mt-1">{product.description || 'Sin descripción'}</p>
                         <ProductBadgesInline
                           badges={product.badges}
+                          badgeContext={product}
                           className="mt-1.5"
                         />
                         <span className="text-accent text-base sm:text-lg font-extrabold font-mono block mt-2 tabular-nums">

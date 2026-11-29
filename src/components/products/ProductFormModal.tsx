@@ -5,7 +5,7 @@ import { Input } from '../ui/Input';
 import { Select } from '../ui/Select';
 import type { Product, ProductForm } from '../../types/product';
 import type { Category } from '../../types/category';
-import { Save, Tag, Send, Coins, Sparkles, Crown, Calculator, Link2Off, Plus, Check, ChevronDown, Settings, Package, Truck, Clock, Star, ShoppingBag, X, Ruler, FileText, ShieldCheck, ChevronUp } from 'lucide-react';
+import { Save, Tag, Send, Coins, Sparkles, Crown, Calculator, Link2Off, Plus, Check, ChevronDown, Settings, Package, Truck, Clock, Star, ShoppingBag, X, Ruler, FileText, ShieldCheck, ChevronUp, Search } from 'lucide-react';
 import { CalculatorModal } from '../ui/CalculatorModal';
 import { ImageUpload } from '../ui/ImageUpload';
 import { toast } from 'react-hot-toast';
@@ -14,9 +14,11 @@ import { analyzeProductImage } from '../../lib/aiService';
 import { supabase } from '../../lib/supabase';
 import { CategoryIcon } from '../ui/CategoryIcon';
 import { ManageCategoriesModal } from './ManageCategoriesModal';
+import { filterCategoriesByQuery, normalizeCategorySearchText } from '../../lib/productCategories';
 import { parseProductText, type DetectedPrice } from '../../lib/priceParser';
 import {
   PRODUCT_BADGES,
+  getEffectiveProductBadges,
   normalizeProductBadges,
   type ProductBadgeId,
 } from '../../constants/productBadges';
@@ -76,7 +78,9 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   const [localCategories, setLocalCategories] = useState<Category[]>(categories);
   const [isManageCategoriesOpen, setIsManageCategoriesOpen] = useState(false);
   const [isCategoryDropdownOpen, setIsCategoryDropdownOpen] = useState(false);
+  const [categorySearchQuery, setCategorySearchQuery] = useState('');
   const categoryDropdownRef = useRef<HTMLDivElement>(null);
+  const categorySearchInputRef = useRef<HTMLInputElement>(null);
 
   const [file, setFile] = useState<File | undefined>(undefined);
   const [preview, setPreview] = useState<string | null>(null);
@@ -97,6 +101,15 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
     };
     if (isCategoryDropdownOpen) {
       document.addEventListener('mousedown', handleClickOutside);
+      const timer = window.setTimeout(() => {
+        categorySearchInputRef.current?.focus();
+      }, 0);
+      return () => {
+        window.clearTimeout(timer);
+        document.removeEventListener('mousedown', handleClickOutside);
+      };
+    } else {
+      setCategorySearchQuery('');
     }
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
@@ -235,7 +248,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
 
   useEffect(() => {
     if (product) {
-      const initialBadges = normalizeProductBadges(product.badges);
+      const initialBadges = getEffectiveProductBadges(product.badges, product);
       setForm({
         name: product.name,
         description: product.description || '',
@@ -827,77 +840,142 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                 </div>
               </div>
 
-              {/* Menú Desplegable con Iconos */}
-              {isCategoryDropdownOpen && (
-                <div className="absolute left-0 right-0 top-full mt-1.5 z-40 bg-surface border border-border rounded-2xl shadow-2xl p-1.5 space-y-1 max-h-56 overflow-y-auto animate-in fade-in zoom-in-95 duration-150">
-                  {/* Opción Sin Categoría */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setForm(prev => ({ ...prev, category_id: null }));
-                      setIsCategoryDropdownOpen(false);
-                    }}
-                    className={`w-full px-3 py-2 rounded-xl flex items-center justify-between transition-colors text-left ${
-                      form.category_id === null
-                        ? 'bg-accent/15 text-accent font-bold'
-                        : 'hover:bg-surface-hover text-secondary hover:text-primary'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-7 h-7 rounded-lg bg-surface border border-border flex items-center justify-center text-secondary/60">
-                        <Tag size={13} />
-                      </div>
-                      <span className="text-sm">Sin categoría</span>
-                    </div>
-                    {form.category_id === null && <Check size={16} className="text-accent" />}
-                  </button>
+              {/* Menú Desplegable con Iconos y Buscador */}
+              {isCategoryDropdownOpen && (() => {
+                const filteredCategories = filterCategoriesByQuery(localCategories, categorySearchQuery);
+                const normalizedSearch = normalizeCategorySearchText(categorySearchQuery);
+                const showNoCategoryOption =
+                  !normalizedSearch || 'sin categoria'.includes(normalizedSearch);
 
-                  {/* Lista de Categorías */}
-                  {localCategories.map(cat => {
-                    const isSelected = form.category_id === cat.id;
-                    return (
-                      <button
-                        key={cat.id}
-                        type="button"
-                        onClick={() => {
-                          setForm(prev => ({ ...prev, category_id: cat.id }));
-                          setIsCategoryDropdownOpen(false);
+                return (
+                  <div className="absolute left-0 right-0 top-full mt-1.5 z-40 bg-surface border border-border rounded-2xl shadow-2xl p-1.5 flex flex-col gap-1 animate-in fade-in zoom-in-95 duration-150">
+                    {/* Buscador de Categorías */}
+                    <div className="relative px-0.5 pt-0.5 pb-1 border-b border-border/70">
+                      <Search
+                        size={14}
+                        className="absolute left-3 top-1/2 -translate-y-1/2 text-secondary pointer-events-none"
+                      />
+                      <input
+                        ref={categorySearchInputRef}
+                        type="text"
+                        value={categorySearchQuery}
+                        onChange={(e) => setCategorySearchQuery(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape') {
+                            e.stopPropagation();
+                            setIsCategoryDropdownOpen(false);
+                          }
                         }}
-                        className={`w-full px-3 py-2 rounded-xl flex items-center justify-between transition-colors text-left ${
-                          isSelected
-                            ? 'bg-accent/15 text-accent font-bold'
-                            : 'hover:bg-surface-hover text-secondary hover:text-primary'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0 flex-1 pr-2">
-                          <div className="w-7 h-7 rounded-lg bg-surface border border-border flex items-center justify-center text-accent shrink-0">
-                            <CategoryIcon name={cat.icon} size={14} />
+                        placeholder="Buscar categoría..."
+                        aria-label="Buscar categoría"
+                        className="w-full h-9 pl-8 pr-8 rounded-xl bg-surface-hover/60 border border-border text-xs text-primary placeholder:text-secondary/60 focus:outline-none focus:border-accent focus:bg-background transition-all"
+                      />
+                      {categorySearchQuery && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCategorySearchQuery('');
+                            categorySearchInputRef.current?.focus();
+                          }}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-secondary hover:text-primary p-0.5 rounded-full"
+                          title="Limpiar búsqueda"
+                        >
+                          <X size={13} />
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="space-y-1 max-h-52 overflow-y-auto pr-0.5">
+                      {/* Opción Sin Categoría */}
+                      {showNoCategoryOption && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setForm(prev => ({ ...prev, category_id: null }));
+                            setIsCategoryDropdownOpen(false);
+                          }}
+                          className={`w-full px-3 py-2 rounded-xl flex items-center justify-between transition-colors text-left ${
+                            form.category_id === null
+                              ? 'bg-accent/15 text-accent font-bold'
+                              : 'hover:bg-surface-hover text-secondary hover:text-primary'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-7 h-7 rounded-lg bg-surface border border-border flex items-center justify-center text-secondary/60">
+                              <Tag size={13} />
+                            </div>
+                            <span className="text-sm">Sin categoría</span>
                           </div>
-                          <span className="text-sm truncate">{cat.name}</span>
-                        </div>
-                        {isSelected && <Check size={16} className="text-accent shrink-0" />}
-                      </button>
-                    );
-                  })}
+                          {form.category_id === null && <Check size={16} className="text-accent" />}
+                        </button>
+                      )}
 
-                  {/* Botón para Crear / Gestionar */}
-                  {catalogId && (
-                    <div className="pt-1 mt-1 border-t border-border">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsCategoryDropdownOpen(false);
-                          setIsManageCategoriesOpen(true);
-                        }}
-                        className="w-full px-3 py-2 rounded-xl flex items-center gap-2 text-accent bg-accent/5 hover:bg-accent/15 font-bold text-xs transition-colors"
-                      >
-                        <Plus size={14} />
-                        <span>Crear o editar categorías...</span>
-                      </button>
+                      {/* Lista de Categorías Filtradas */}
+                      {filteredCategories.map(cat => {
+                        const isSelected = form.category_id === cat.id;
+                        return (
+                          <button
+                            key={cat.id}
+                            type="button"
+                            onClick={() => {
+                              setForm(prev => ({ ...prev, category_id: cat.id }));
+                              setIsCategoryDropdownOpen(false);
+                            }}
+                            className={`w-full px-3 py-2 rounded-xl flex items-center justify-between transition-colors text-left ${
+                              isSelected
+                                ? 'bg-accent/15 text-accent font-bold'
+                                : 'hover:bg-surface-hover text-secondary hover:text-primary'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0 flex-1 pr-2">
+                              <div className="w-7 h-7 rounded-lg bg-surface border border-border flex items-center justify-center text-accent shrink-0">
+                                <CategoryIcon name={cat.icon} size={14} />
+                              </div>
+                              <span className="text-sm truncate">{cat.name}</span>
+                            </div>
+                            {isSelected && <Check size={16} className="text-accent shrink-0" />}
+                          </button>
+                        );
+                      })}
+
+                      {filteredCategories.length === 0 && !showNoCategoryOption && (
+                        <div className="py-5 px-3 text-center space-y-1.5">
+                          <p className="text-xs font-semibold text-secondary">
+                            No se encontraron categorías para "{categorySearchQuery.trim()}"
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCategorySearchQuery('');
+                              categorySearchInputRef.current?.focus();
+                            }}
+                            className="text-[11px] font-bold text-accent hover:underline"
+                          >
+                            Limpiar búsqueda
+                          </button>
+                        </div>
+                      )}
                     </div>
-                  )}
-                </div>
-              )}
+
+                    {/* Botón para Crear / Gestionar */}
+                    {catalogId && (
+                      <div className="pt-1 border-t border-border">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsCategoryDropdownOpen(false);
+                            setIsManageCategoriesOpen(true);
+                          }}
+                          className="w-full px-3 py-2 rounded-xl flex items-center gap-2 text-accent bg-accent/5 hover:bg-accent/15 font-bold text-xs transition-colors"
+                        >
+                          <Plus size={14} />
+                          <span>Crear o editar categorías...</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Ficha descriptiva y técnica del producto */}

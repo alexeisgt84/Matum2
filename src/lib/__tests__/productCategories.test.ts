@@ -7,6 +7,7 @@ import {
   sortProductsByCategory,
   groupProductsByCategory,
   reorderProductsInGroups,
+  filterCategoriesByQuery,
 } from '../productCategories';
 
 const categories = [
@@ -99,5 +100,20 @@ describe('productCategories', () => {
     // No-op devuelve null
     expect(reorderProductsInGroups(groups, 'category-1', 0, 'category-1', 0)).toBeNull();
     expect(reorderProductsInGroups(groups, 'category-99', 0, 'category-1', 0)).toBeNull();
+  });
+
+  it('filterCategoriesByQuery filtra por nombre ignorando mayúsculas y acentos', () => {
+    const list = [
+      { id: 1, name: 'Electrónica', icon: 'Cpu', display_order: 0 },
+      { id: 2, name: 'Bebidas Frías', icon: 'Coffee', display_order: 1 },
+      { id: 3, name: 'Ropa y Calzado', icon: 'Shirt', display_order: 2 },
+    ];
+
+    expect(filterCategoriesByQuery(list, '')).toHaveLength(3);
+    expect(filterCategoriesByQuery(list, '   ')).toHaveLength(3);
+    expect(filterCategoriesByQuery(list, 'electronica').map((c) => c.id)).toEqual([1]);
+    expect(filterCategoriesByQuery(list, 'FRIAS').map((c) => c.id)).toEqual([2]);
+    expect(filterCategoriesByQuery(list, 'ropa').map((c) => c.id)).toEqual([3]);
+    expect(filterCategoriesByQuery(list, 'inexistente')).toEqual([]);
   });
 });

@@ -84,11 +84,59 @@ export function normalizeProductBadges(badges?: string[] | null): ProductBadgeId
   return [];
 }
 
+export const NEW_BADGE_MAX_AGE_DAYS = 3;
+export const NEW_BADGE_MAX_AGE_MS = NEW_BADGE_MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
+
+export interface ProductBadgeTimingContext {
+  is_active?: boolean | null;
+  created_at?: string | null;
+  new_badge_assigned_at?: string | null;
+}
+
+/**
+ * Determina si la etiqueta 'new' ya cumplió 3 días desde que el producto fue publicado.
+ */
+export function isNewBadgeExpired(
+  context?: ProductBadgeTimingContext | null,
+  nowMs: number = Date.now()
+): boolean {
+  if (!context || context.is_active === false) return false;
+
+  const referenceDate = context.new_badge_assigned_at || context.created_at;
+  if (!referenceDate) return false;
+
+  const publishedAtMs = Date.parse(referenceDate);
+  if (Number.isNaN(publishedAtMs)) return false;
+
+  return nowMs - publishedAtMs >= NEW_BADGE_MAX_AGE_MS;
+}
+
+/**
+ * Devuelve las etiquetas efectivas del producto, omitiendo 'new' si ya expiró tras 3 días publicado.
+ */
+export function getEffectiveProductBadges(
+  badges?: string[] | null,
+  context?: ProductBadgeTimingContext | null,
+  nowMs: number = Date.now()
+): ProductBadgeId[] {
+  const normalized = normalizeProductBadges(badges);
+  if (normalized.length === 0) return [];
+
+  if (normalized[0] === 'new' && isNewBadgeExpired(context, nowMs)) {
+    return [];
+  }
+
+  return normalized;
+}
+
 /**
  * Obtiene la definición visual de la etiqueta activa del producto (máximo 1).
  */
-export function getProductBadgeDefs(badges?: string[] | null): ProductBadgeDefinition[] {
-  return normalizeProductBadges(badges)
+export function getProductBadgeDefs(
+  badges?: string[] | null,
+  context?: ProductBadgeTimingContext | null
+): ProductBadgeDefinition[] {
+  return getEffectiveProductBadges(badges, context)
     .map((id) => BADGE_DEF_MAP.get(id))
     .filter((def): def is ProductBadgeDefinition => Boolean(def));
 }

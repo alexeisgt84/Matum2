@@ -5,6 +5,7 @@ import type { Catalog, CatalogForm } from '../types/catalog';
 import { toast } from 'react-hot-toast';
 import { optimizeImage, blobToFile } from '../lib/imageOptimizer';
 import { evaluateCatalogCreationPermission } from './useSystemSettings';
+import { DEFAULT_MULTI_SHARE_TEMPLATE } from '../lib/shareTemplate';
 import {
   isOffline,
   isNetworkError,
@@ -75,6 +76,9 @@ export const useCatalogs = () => {
           products:products(count)
         `)
         .eq('user_id', userId)
+        .eq('products.is_active', true)
+        .eq('products.is_out_of_stock', false)
+        .neq('products.stock_status', 'out_of_stock')
         .order('created_at', { ascending: false });
 
       if (error) throw error;
@@ -128,7 +132,10 @@ export const useCatalogs = () => {
           )
         `)
         .eq('user_id', userId)
-        .eq('status', 'accepted');
+        .eq('status', 'accepted')
+        .eq('catalog.products.is_active', true)
+        .eq('catalog.products.is_out_of_stock', false)
+        .neq('catalog.products.stock_status', 'out_of_stock');
 
       if (error) throw error;
 
@@ -225,6 +232,7 @@ export const useCatalogs = () => {
             share_template:
               form.share_template ||
               '✨ *¡Mira este producto!* ✨\n\n🛍️ *{product_name}*\n💵 *Precio:* {product_price} {product_currency}\n\n📝 *Detalles:* {product_description}\n\n🔗 *Ver producto:* {product_url}\n\n💬 Escríbenos para ordenarlo o ver más detalles en el catálogo: *{catalog_name}*',
+            multi_share_template: form.multi_share_template || DEFAULT_MULTI_SHARE_TEMPLATE,
             out_of_stock_template:
               form.out_of_stock_template ||
               '⚠️ *¡Se agotó!* ⚠️\n\nEl artículo *{product_name}* ha volado y no nos queda stock por el momento.\n\n👉 Mira otros productos similares en nuestro catálogo: *{catalog_name}*',
@@ -304,6 +312,7 @@ export const useCatalogs = () => {
       if (form.descripcion !== undefined) updateData.description = form.descripcion;
       if (form.plantilla !== undefined) updateData.template = form.plantilla;
       if (form.share_template !== undefined) updateData.share_template = form.share_template;
+      if (form.multi_share_template !== undefined) updateData.multi_share_template = form.multi_share_template;
       if (form.out_of_stock_template !== undefined) updateData.out_of_stock_template = form.out_of_stock_template;
       if (form.new_product_template !== undefined) updateData.new_product_template = form.new_product_template;
       if (form.available_template !== undefined) updateData.available_template = form.available_template;
