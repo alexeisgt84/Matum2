@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, Check, DollarSign, Truck, FileText, Tag } from 'lucide-react';
+import { X, Check, DollarSign, Truck, FileText, Tag, ShieldCheck } from 'lucide-react';
 import type { PublicProduct } from '../../types/store';
 import { updateMarketplaceProduct } from '../../lib/marketplace';
 
@@ -26,6 +26,7 @@ export const MarketplaceProductEditModal: React.FC<MarketplaceProductEditModalPr
   const [deliveryCurrency, setDeliveryCurrency] = useState<'USD' | 'CUP'>(
     (product.delivery_currency as 'USD' | 'CUP') || 'CUP'
   );
+  const [warranty, setWarranty] = useState<string>(product.warranty || '');
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -51,6 +52,7 @@ export const MarketplaceProductEditModal: React.FC<MarketplaceProductEditModalPr
       description: description.trim() || null,
       deliveryCost: parsedDelivery,
       deliveryCurrency,
+      warranty: warranty.trim() || null,
     });
 
     setSaving(false);
@@ -62,6 +64,7 @@ export const MarketplaceProductEditModal: React.FC<MarketplaceProductEditModalPr
         description: description.trim() || null,
         delivery_cost: parsedDelivery,
         delivery_currency: deliveryCurrency,
+        warranty: warranty.trim() || null,
       });
       onClose();
     } else {
@@ -167,6 +170,21 @@ export const MarketplaceProductEditModal: React.FC<MarketplaceProductEditModalPr
                 <option value="USD">USD</option>
               </select>
             </div>
+          </div>
+
+          {/* Garantía */}
+          <div>
+            <label className="block text-xs font-semibold text-secondary mb-1 flex items-center gap-1.5">
+              <ShieldCheck size={13} className="text-emerald-500" />
+              Garantía (opcional)
+            </label>
+            <input
+              type="text"
+              value={warranty}
+              onChange={e => setWarranty(e.target.value)}
+              placeholder="Ej: 15 días, 3 meses, 1 año, Sin garantía"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-background border border-border focus:border-accent text-sm text-primary outline-none transition-colors"
+            />
           </div>
 
           {/* Descripción */}

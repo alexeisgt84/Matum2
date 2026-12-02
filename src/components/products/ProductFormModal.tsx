@@ -72,6 +72,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
     delivery_currency: 'CUP',
     delivery_time_value: '',
     delivery_time_unit: 'hours',
+    warranty: '',
   });
   const [savedBadges, setSavedBadges] = useState<ProductBadgeId[]>([]);
   const [isSavingBadges, setIsSavingBadges] = useState(false);
@@ -267,6 +268,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         delivery_currency: (product.delivery_currency as 'CUP' | 'USD') || 'CUP',
         delivery_time_value: product.delivery_time_value !== null && product.delivery_time_value !== undefined ? product.delivery_time_value.toString() : '',
         delivery_time_unit: (product.delivery_time_unit as 'hours' | 'days') || 'hours',
+        warranty: product.warranty || '',
       });
       setSavedBadges(initialBadges);
       setDetectedPrices([]);
@@ -292,6 +294,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         delivery_currency: parsed.delivery ? parsed.delivery.currency : 'CUP',
         delivery_time_value: parsed.deliveryTime ? parsed.deliveryTime.value.toString() : '',
         delivery_time_unit: parsed.deliveryTime ? parsed.deliveryTime.unit : 'hours',
+        warranty: '',
       });
       setSavedBadges([]);
       setDetectedPrices(parsed.allPrices);
@@ -317,6 +320,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         delivery_currency: 'CUP',
         delivery_time_value: '',
         delivery_time_unit: 'hours',
+        warranty: '',
       });
       setSavedBadges([]);
       setDetectedPrices([]);
@@ -780,6 +784,49 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                     {s.label}
                   </button>
                 ))}
+              </div>
+
+              {/* Garantía del producto */}
+              <div className="space-y-1.5 pt-2 border-t border-sky-500/15">
+                <div className="flex items-center justify-between">
+                  <label className="text-[11px] font-semibold text-secondary flex items-center gap-1.5">
+                    <ShieldCheck size={12} className="text-emerald-400" />
+                    Garantía (Opcional)
+                  </label>
+                  {form.warranty && form.warranty.trim() !== '' && (
+                    <button
+                      type="button"
+                      onClick={() => setForm(prev => ({ ...prev, warranty: '' }))}
+                      className="text-[10px] text-secondary hover:text-primary underline cursor-pointer"
+                    >
+                      Limpiar
+                    </button>
+                  )}
+                </div>
+                <Input
+                  type="text"
+                  placeholder="Ej: 15 días, 3 meses, 1 año, Sin garantía"
+                  value={form.warranty || ''}
+                  onChange={(e) => setForm(prev => ({ ...prev, warranty: e.target.value }))}
+                  icon={ShieldCheck}
+                  disabled={isAnalyzing}
+                />
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {['7 días', '15 días', '1 mes', '3 meses', '6 meses', '1 año', 'Sin garantía'].map(opt => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setForm(prev => ({ ...prev, warranty: prev.warranty === opt ? '' : opt }))}
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-medium transition-colors border ${
+                        (form.warranty || '').trim().toLowerCase() === opt.toLowerCase()
+                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                          : 'bg-surface hover:bg-surface-hover text-secondary border-border'
+                      }`}
+                    >
+                      {opt}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 

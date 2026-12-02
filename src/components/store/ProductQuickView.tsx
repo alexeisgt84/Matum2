@@ -251,7 +251,9 @@ export const ProductQuickView: React.FC<ProductQuickViewProps> = ({
                 <div className="flex flex-wrap items-center gap-x-1.5 text-xs">
                   <span className="text-secondary font-medium">Garantía:</span>
                   <span className="font-bold text-primary">
-                    Compra protegida y producto verificado
+                    {product.warranty && product.warranty.trim()
+                      ? product.warranty.trim()
+                      : 'Compra protegida y producto verificado'}
                   </span>
                 </div>
               </div>

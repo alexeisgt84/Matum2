@@ -27,6 +27,7 @@ export interface Product {
   delivery_currency?: 'CUP' | 'USD' | null;
   delivery_time_value?: number | null;
   delivery_time_unit?: 'hours' | 'days' | null;
+  warranty?: string | null;
   contact_phone?: string | null;
   sender_name?: string | null;
   details_and_dimensions?: string | null;
@@ -49,6 +50,7 @@ export interface ProductForm {
   delivery_currency?: 'CUP' | 'USD';
   delivery_time_value?: number | string;
   delivery_time_unit?: 'hours' | 'days';
+  warranty?: string;
   details_and_dimensions?: string;
   care_and_maintenance?: string;
 }

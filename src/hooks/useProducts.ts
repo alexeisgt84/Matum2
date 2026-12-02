@@ -335,6 +335,7 @@ export const useProducts = (
             ? null
             : Number(form.delivery_time_value),
         delivery_time_unit: form.delivery_time_unit || 'hours',
+        warranty: form.warranty?.trim() || null,
         details_and_dimensions: form.details_and_dimensions?.trim() || null,
         care_and_maintenance: form.care_and_maintenance?.trim() || null,
       };

@@ -33,6 +33,7 @@ export async function updateMarketplaceProduct(params: {
   currency?: string;
   deliveryCost?: number | null;
   deliveryCurrency?: string | null;
+  warranty?: string | null;
 }): Promise<boolean> {
   try {
     const { data, error } = await supabase.rpc('update_marketplace_product', {
@@ -43,6 +44,7 @@ export async function updateMarketplaceProduct(params: {
       p_currency: params.currency || null,
       p_delivery_cost: params.deliveryCost !== undefined && params.deliveryCost !== null ? Number(params.deliveryCost) : null,
       p_delivery_currency: params.deliveryCurrency || null,
+      p_warranty: params.warranty !== undefined ? (params.warranty?.trim() || '') : '',
     });
     if (error) {
       console.error('[Marketplace] Error al editar producto:', error);

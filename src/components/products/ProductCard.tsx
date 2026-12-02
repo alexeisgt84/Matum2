@@ -1,6 +1,6 @@
 import React from 'react';
 import type { Product } from '../../types/product';
-import { Edit3, Trash2, Tag, Coins, Send, PackageX, PackageCheck, GripVertical, Share2, Link2Off, Eye, EyeOff, Truck, Clock, Star } from 'lucide-react';
+import { Edit3, Trash2, Tag, Coins, Send, PackageX, PackageCheck, GripVertical, Share2, Link2Off, Eye, EyeOff, Truck, Clock, Star, ShieldCheck } from 'lucide-react';
 
 import { shareContent } from '../../lib/share';
 import {
@@ -354,6 +354,12 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               <span className="text-[9px] bg-sky-500/10 text-sky-300 border border-sky-500/20 px-1 py-0.5 rounded-md font-bold flex items-center gap-0.5 select-none" title="Tiempo de entrega estimado">
                 <Clock size={9} />
                 {product.delivery_time_value} {product.delivery_time_unit === 'days' ? 'd' : 'h'}
+              </span>
+            ) : null}
+            {product.warranty && product.warranty.trim() ? (
+              <span className="text-[9px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-1 py-0.5 rounded-md font-bold flex items-center gap-0.5 select-none" title={`Garantía: ${product.warranty}`}>
+                <ShieldCheck size={9} />
+                <span className="truncate max-w-[90px]">{product.warranty}</span>
               </span>
             ) : null}
             <ProductBadgesInline

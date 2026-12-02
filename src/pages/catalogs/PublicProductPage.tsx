@@ -12,6 +12,7 @@ import {
   ChevronRight,
   Truck,
   Clock,
+  ShieldCheck,
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { supabase } from '../../lib/supabase';
@@ -438,7 +439,7 @@ export const PublicProductPage: React.FC = () => {
           supabase
             .from('products')
             .select(
-              'id, catalog_id, name, description, price, currency, price_cup, price_usd, imagen_url, is_out_of_stock, stock_status, category_id, commission_amount, commission_currency, delivery_cost, delivery_currency, delivery_time_value, delivery_time_unit, is_active, contact_phone, sender_name, is_featured, badges, new_badge_assigned_at, created_at, details_and_dimensions, care_and_maintenance'
+              'id, catalog_id, name, description, price, currency, price_cup, price_usd, imagen_url, is_out_of_stock, stock_status, category_id, commission_amount, commission_currency, delivery_cost, delivery_currency, delivery_time_value, delivery_time_unit, warranty, is_active, contact_phone, sender_name, is_featured, badges, new_badge_assigned_at, created_at, details_and_dimensions, care_and_maintenance'
             )
             .eq('id', productId)
             .eq('catalog_id', catData.id)
@@ -446,7 +447,7 @@ export const PublicProductPage: React.FC = () => {
           supabase
             .from('products')
             .select(
-              'id, catalog_id, name, description, price, currency, price_cup, price_usd, imagen_url, is_out_of_stock, stock_status, category_id, commission_amount, commission_currency, delivery_cost, delivery_currency, delivery_time_value, delivery_time_unit, is_active, position, contact_phone, sender_name, is_featured, badges, new_badge_assigned_at, created_at, details_and_dimensions, care_and_maintenance'
+              'id, catalog_id, name, description, price, currency, price_cup, price_usd, imagen_url, is_out_of_stock, stock_status, category_id, commission_amount, commission_currency, delivery_cost, delivery_currency, delivery_time_value, delivery_time_unit, warranty, is_active, position, contact_phone, sender_name, is_featured, badges, new_badge_assigned_at, created_at, details_and_dimensions, care_and_maintenance'
             )
             .eq('catalog_id', catData.id)
             .eq('is_active', true)
@@ -829,6 +830,9 @@ export const PublicProductPage: React.FC = () => {
       const uText = product.delivery_time_unit === 'days' ? (Number(product.delivery_time_value) === 1 ? 'día' : 'días') : (Number(product.delivery_time_value) === 1 ? 'hora' : 'horas');
       messageText += `  *Tiempo de entrega:* ${product.delivery_time_value} ${uText}\n`;
     }
+    if (product.warranty && product.warranty.trim()) {
+      messageText += `  *Garantía:* ${product.warranty.trim()}\n`;
+    }
     messageText += `━━━━━━━━━━━━━━━━━━━━\n`;
 
     if (activeRef) {
@@ -1181,6 +1185,14 @@ export const PublicProductPage: React.FC = () => {
                     <Clock size={16} className="flex-shrink-0" /> Tiempo de entrega
                   </dt>
                   <dd className="font-medium text-primary text-right">{deliveryTimeText}</dd>
+                </div>
+              )}
+              {product.warranty && product.warranty.trim() && (
+                <div className="flex items-center justify-between gap-4 py-3">
+                  <dt className="flex items-center gap-2.5 text-secondary">
+                    <ShieldCheck size={16} className="flex-shrink-0" /> Garantía
+                  </dt>
+                  <dd className="font-medium text-primary text-right">{product.warranty.trim()}</dd>
                 </div>
               )}
             </dl>
