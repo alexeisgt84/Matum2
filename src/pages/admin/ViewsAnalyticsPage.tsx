@@ -23,6 +23,7 @@ import { Input } from '../../components/ui/Input';
 import { TrafficChart } from '../../components/admin/TrafficChart';
 import { useSystemSettings } from '../../hooks/useSystemSettings';
 import { 
+  buildTrafficTimeSeries,
   fetchViewsAnalytics, 
   type AnalyticsData, 
   type StoreAnalyticsItem, 
@@ -46,6 +47,7 @@ export const ViewsAnalyticsPage: React.FC = () => {
   const [dateRange, setDateRange] = useState<DateRangeType>('all');
   const [searchTerm, setSearchTerm] = useState('');
   const [expandedStoreId, setExpandedStoreId] = useState<string | null>(null);
+  const [selectedChartStoreId, setSelectedChartStoreId] = useState<string>('');
 
   const loadData = async (range = dateRange, isManual = false) => {
     if (isManual) setRefreshing(true);
@@ -77,6 +79,29 @@ export const ViewsAnalyticsPage: React.FC = () => {
   const toggleStoreExpand = (storeId: string) => {
     setExpandedStoreId(prev => (prev === storeId ? null : storeId));
   };
+
+  const chartStoreOptions = useMemo(
+    () =>
+      (data?.byStore || []).map(store => ({
+        id: store.catalogId,
+        name: store.catalogName,
+        totalViews: store.totalViews,
+      })),
+    [data?.byStore]
+  );
+
+  const effectiveChartStoreId = useMemo(() => {
+    if (!selectedChartStoreId) return '';
+    return chartStoreOptions.some(store => store.id === selectedChartStoreId)
+      ? selectedChartStoreId
+      : '';
+  }, [chartStoreOptions, selectedChartStoreId]);
+
+  const chartTimeSeries = useMemo(() => {
+    if (!data) return undefined;
+    if (!effectiveChartStoreId) return data.timeSeries;
+    return buildTrafficTimeSeries(data.events, dateRange, new Date(), effectiveChartStoreId);
+  }, [data, effectiveChartStoreId, dateRange]);
 
   // Filtrado de Tiendas
   const filteredStores = useMemo(() => {
@@ -290,7 +315,13 @@ export const ViewsAnalyticsPage: React.FC = () => {
       </div>
 
       {/* Gráfico de Evolución del Tráfico (Días, Semanas, Meses) */}
-      <TrafficChart timeSeries={data?.timeSeries} loading={loading} />
+      <TrafficChart
+        timeSeries={chartTimeSeries}
+        loading={loading}
+        stores={chartStoreOptions}
+        selectedStoreId={effectiveChartStoreId}
+        onStoreChange={setSelectedChartStoreId}
+      />
 
       {/* Tabs para organizar por Tienda, Usuario, Referidos y Productos */}
       <div className="space-y-4">

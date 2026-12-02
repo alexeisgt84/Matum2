@@ -1,14 +1,23 @@
-import React, { useMemo, useState } from 'react';
-import { BarChart3, CalendarDays, CalendarRange, Calendar } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { BarChart3, CalendarDays, CalendarRange, Calendar, Store, ChevronDown, X } from 'lucide-react';
 import type {
   TrafficGranularity,
   TrafficTimePoint,
   TrafficTimeSeries,
 } from '../../lib/analytics';
 
+export interface TrafficChartStoreOption {
+  id: string;
+  name: string;
+  totalViews?: number;
+}
+
 interface TrafficChartProps {
   timeSeries?: TrafficTimeSeries;
   loading?: boolean;
+  stores?: TrafficChartStoreOption[];
+  selectedStoreId?: string;
+  onStoreChange?: (storeId: string) => void;
 }
 
 const GRANULARITY_OPTIONS: {
@@ -58,11 +67,31 @@ const computeNiceMax = (rawMax: number): number => {
   return Math.ceil(step * magnitude);
 };
 
-export const TrafficChart: React.FC<TrafficChartProps> = ({ timeSeries, loading = false }) => {
+export const TrafficChart: React.FC<TrafficChartProps> = ({
+  timeSeries,
+  loading = false,
+  stores = [],
+  selectedStoreId = '',
+  onStoreChange,
+}) => {
   const [granularity, setGranularity] = useState<TrafficGranularity>('day');
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
 
   const activeMeta = GRANULARITY_OPTIONS.find(opt => opt.key === granularity)!;
+
+  const selectedStore = useMemo(
+    () => stores.find(s => s.id === selectedStoreId) || null,
+    [stores, selectedStoreId]
+  );
+
+  useEffect(() => {
+    setSelectedKey(null);
+  }, [selectedStoreId]);
+
+  const handleStoreChange = (nextStoreId: string) => {
+    setSelectedKey(null);
+    onStoreChange?.(nextStoreId);
+  };
 
   const points: TrafficTimePoint[] = useMemo(() => {
     if (!timeSeries) return [];
@@ -107,44 +136,91 @@ export const TrafficChart: React.FC<TrafficChartProps> = ({ timeSeries, loading 
 
   return (
     <div className="card p-4 sm:p-5 space-y-4">
-      {/* Cabecera y selector de granularidad */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
+      {/* Cabecera, filtro por tienda y selector de granularidad */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
           <div className="p-2 rounded-xl bg-accent/10 text-accent flex-shrink-0">
             <BarChart3 size={18} />
           </div>
-          <div>
+          <div className="min-w-0">
             <h3 className="text-sm font-bold text-primary">Evolución del Tráfico</h3>
-            <p className="text-[11px] text-secondary">{activeMeta.subtitle}</p>
+            <p className="text-[11px] text-secondary truncate">
+              {selectedStore ? `${activeMeta.subtitle} · ${selectedStore.name}` : activeMeta.subtitle}
+            </p>
           </div>
         </div>
 
-        <div
-          className="inline-flex items-center bg-surface p-1 rounded-xl border border-border self-start sm:self-auto"
-          role="tablist"
-          aria-label="Agrupación temporal del gráfico"
-        >
-          {GRANULARITY_OPTIONS.map(opt => {
-            const Icon = opt.icon;
-            const isActive = granularity === opt.key;
-            return (
-              <button
-                key={opt.key}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => handleGranularityChange(opt.key)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                  isActive
-                    ? 'bg-accent text-white shadow-sm'
-                    : 'text-secondary hover:text-primary hover:bg-surface-hover'
-                }`}
-              >
-                <Icon size={13} />
-                <span>{opt.label}</span>
-              </button>
-            );
-          })}
+        <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto w-full lg:w-auto">
+          {onStoreChange && stores.length > 0 && (
+            <div className="flex items-center gap-1.5 w-full sm:w-auto">
+              <div className="relative flex items-center w-full sm:w-auto">
+                <Store
+                  size={14}
+                  className="absolute left-2.5 text-secondary pointer-events-none"
+                />
+                <select
+                  aria-label="Filtrar tráfico por tienda"
+                  value={selectedStoreId}
+                  onChange={e => handleStoreChange(e.target.value)}
+                  className="w-full sm:w-auto sm:max-w-[220px] h-9 bg-surface border border-border rounded-xl text-xs font-medium text-primary pl-8 pr-7 outline-none appearance-none cursor-pointer transition-colors hover:border-accent/50 focus:border-accent"
+                >
+                  <option value="">Todas las tiendas</option>
+                  {stores.map(store => (
+                    <option key={store.id} value={store.id}>
+                      {store.name}
+                      {typeof store.totalViews === 'number'
+                        ? ` (${store.totalViews.toLocaleString()})`
+                        : ''}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  size={14}
+                  className="absolute right-2.5 text-secondary pointer-events-none"
+                />
+              </div>
+
+              {selectedStore && (
+                <button
+                  type="button"
+                  onClick={() => handleStoreChange('')}
+                  aria-label="Limpiar filtro de tienda"
+                  title="Mostrar todas las tiendas"
+                  className="h-9 w-9 flex-shrink-0 inline-flex items-center justify-center rounded-xl bg-surface border border-border text-secondary hover:text-primary hover:bg-surface-hover transition-colors"
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+          )}
+
+          <div
+            className="inline-flex items-center bg-surface p-1 rounded-xl border border-border self-start sm:self-auto"
+            role="tablist"
+            aria-label="Agrupación temporal del gráfico"
+          >
+            {GRANULARITY_OPTIONS.map(opt => {
+              const Icon = opt.icon;
+              const isActive = granularity === opt.key;
+              return (
+                <button
+                  key={opt.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => handleGranularityChange(opt.key)}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                    isActive
+                      ? 'bg-accent text-white shadow-sm'
+                      : 'text-secondary hover:text-primary hover:bg-surface-hover'
+                  }`}
+                >
+                  <Icon size={13} />
+                  <span>{opt.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -154,11 +230,14 @@ export const TrafficChart: React.FC<TrafficChartProps> = ({ timeSeries, loading 
         <div className="h-44 flex flex-col items-center justify-center text-center bg-surface-hover/30 rounded-xl border border-dashed border-border p-4">
           <BarChart3 size={28} className="text-secondary/50 mb-2" />
           <p className="text-xs font-semibold text-primary">
-            Sin eventos temporales para graficar
+            {selectedStore
+              ? `Sin eventos temporales para ${selectedStore.name}`
+              : 'Sin eventos temporales para graficar'}
           </p>
           <p className="text-[11px] text-secondary mt-1 max-w-sm">
-            No se encontraron registros con fecha en este período. A medida que lleguen visitas se
-            mostrará la evolución por días, semanas y meses.
+            {selectedStore
+              ? 'No se encontraron registros con fecha para esta tienda en este período.'
+              : 'No se encontraron registros con fecha en este período. A medida que lleguen visitas se mostrará la evolución por días, semanas y meses.'}
           </p>
         </div>
       ) : (

@@ -171,6 +171,50 @@ describe('buildTrafficTimeSeries', () => {
     const totalWeekly = seriesAll.byWeek.reduce((acc, w) => acc + w.totalViews, 0);
     expect(totalWeekly).toBe(4);
   });
+
+  it('filters events by catalogId across byDay, byWeek, and byMonth', () => {
+    const now = new Date(2026, 10, 19, 12, 0, 0);
+    const events: ViewEvent[] = [
+      {
+        catalog_id: 'cat-1',
+        product_id: null,
+        referral_code: 'ref1',
+        created_at: new Date(2026, 9, 15, 10, 0, 0).toISOString(),
+      },
+      {
+        catalog_id: 'cat-2',
+        product_id: 'prod-2',
+        referral_code: null,
+        created_at: new Date(2026, 10, 18, 11, 0, 0).toISOString(),
+      },
+      {
+        catalog_id: 'cat-1',
+        product_id: 'prod-1',
+        referral_code: 'ref2',
+        created_at: new Date(2026, 10, 19, 9, 0, 0).toISOString(),
+      },
+      {
+        catalog_id: 'cat-2',
+        product_id: null,
+        referral_code: null,
+        created_at: new Date(2026, 10, 19, 10, 0, 0).toISOString(),
+      },
+    ];
+
+    const filtered = buildTrafficTimeSeries(events, 'all', now, 'cat-1');
+    const nov18 = filtered.byDay.find(d => d.key === '2026-11-18');
+    const nov19 = filtered.byDay.find(d => d.key === '2026-11-19');
+
+    expect(nov18).toMatchObject({ storeViews: 0, productViews: 0, totalViews: 0 });
+    expect(nov19).toMatchObject({ storeViews: 0, productViews: 1, referralViews: 1, totalViews: 1 });
+    expect(filtered.byMonth.map(m => m.key)).toEqual(['2026-10', '2026-11']);
+    expect(filtered.byMonth[0]).toMatchObject({ storeViews: 1, productViews: 0, totalViews: 1 });
+    expect(filtered.byMonth[1]).toMatchObject({ storeViews: 0, productViews: 1, totalViews: 1 });
+    expect(filtered.byWeek.reduce((acc, w) => acc + w.totalViews, 0)).toBe(2);
+
+    const noMatches = buildTrafficTimeSeries(events, 'all', now, 'cat-missing');
+    expect(noMatches).toEqual({ byDay: [], byWeek: [], byMonth: [] });
+  });
 });
 
 describe('geo helpers', () => {

@@ -151,6 +151,7 @@ export interface OverallAnalyticsSummary {
 export interface AnalyticsData {
   summary: OverallAnalyticsSummary;
   timeSeries: TrafficTimeSeries;
+  events: ViewEvent[];
   byStore: StoreAnalyticsItem[];
   byUser: UserAnalyticsItem[];
   byReferral: ReferralAnalyticsItem[];
@@ -460,10 +461,12 @@ const incrementBucket = (map: Map<string, BucketCounts>, key: string, ev: ViewEv
 export const buildTrafficTimeSeries = (
   events: ViewEvent[],
   dateRange: 'all' | 'today' | '7d' | '30d' = 'all',
-  now: Date = new Date()
+  now: Date = new Date(),
+  catalogId?: string | null
 ): TrafficTimeSeries => {
   const parsedEvents: { date: Date; event: ViewEvent }[] = [];
   for (const ev of events) {
+    if (catalogId && ev.catalog_id !== catalogId) continue;
     if (!ev.created_at) continue;
     const d = new Date(ev.created_at);
     if (!Number.isNaN(d.getTime())) {
@@ -1047,6 +1050,7 @@ export const fetchViewsAnalytics = async (dateRange: 'all' | 'today' | '7d' | '3
       topCountry,
     },
     timeSeries,
+    events,
     byStore,
     byUser,
     byReferral,
