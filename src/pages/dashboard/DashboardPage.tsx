@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCatalogs } from '../../hooks/useCatalogs';
 import {
@@ -27,6 +27,11 @@ import { Skeleton } from '../../components/ui/Skeleton';
 import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { PublicCatalogCard } from '../../components/store/PublicCatalogCard';
+import { AdBannerCarousel } from '../../components/ads/AdBannerCarousel';
+import { AdInFeedCard } from '../../components/ads/AdInFeedCard';
+import { AdModalPopup } from '../../components/ads/AdModalPopup';
+import { AdVerticalRail } from '../../components/ads/AdVerticalRail';
+import { useActiveAds } from '../../hooks/useActiveAds';
 import { useStore } from '../../store/useStore';
 import { useShareStore } from '../../store/shareStore';
 
@@ -52,6 +57,10 @@ export const DashboardPage = () => {
   } = usePublicCatalogs();
   const { sharedContentList } = useShareStore();
   const navigate = useNavigate();
+  const { bannerAds, verticalAds, inFeedAds, modalAd } = useActiveAds({
+    placement: 'directory',
+    enabled: true,
+  });
 
   const [filterMode, setFilterMode] = useState<FilterMode>('all');
 
@@ -285,6 +294,15 @@ export const DashboardPage = () => {
         </div>
       </section>
 
+      {/* Anuncios destacados del directorio */}
+      {verticalAds.length > 0 && (
+        <AdVerticalRail ads={verticalAds} placement="directory" />
+      )}
+
+      {bannerAds.length > 0 && (
+        <AdBannerCarousel ads={bannerAds} placement="directory" />
+      )}
+
       {/* Plaza Comercial / Catálogos Públicos */}
       <section className="space-y-3.5">
         <div className="flex items-center justify-between px-0.5">
@@ -344,7 +362,7 @@ export const DashboardPage = () => {
           />
         ) : (
           <div className="grid gap-3.5">
-            {displayedCatalogs.map((catalog) => {
+            {displayedCatalogs.map((catalog, idx) => {
               const isOwner = Boolean(
                 user &&
                   (catalog.user_id === user.id ||
@@ -352,19 +370,38 @@ export const DashboardPage = () => {
                     user.role === 'admin')
               );
               const isCollaborator = Boolean(sharedCatalogIds.has(catalog.id));
+              const showInFeedAd =
+                inFeedAds.length > 0 &&
+                ((idx + 1) % 4 === 0 ||
+                  (displayedCatalogs.length > 0 &&
+                    displayedCatalogs.length < 4 &&
+                    idx === displayedCatalogs.length - 1));
+              const inFeedAd = showInFeedAd
+                ? inFeedAds[Math.floor(idx / 4) % inFeedAds.length]
+                : null;
 
               return (
-                <PublicCatalogCard
-                  key={catalog.id}
-                  catalog={catalog}
-                  isOwner={isOwner}
-                  isCollaborator={isCollaborator}
-                />
+                <React.Fragment key={catalog.id}>
+                  <PublicCatalogCard
+                    catalog={catalog}
+                    isOwner={isOwner}
+                    isCollaborator={isCollaborator}
+                  />
+                  {inFeedAd && (
+                    <AdInFeedCard
+                      ad={inFeedAd}
+                      placement="directory"
+                      variant="directory"
+                    />
+                  )}
+                </React.Fragment>
               );
             })}
           </div>
         )}
       </section>
+
+      {modalAd && <AdModalPopup ad={modalAd} placement="directory" />}
     </div>
   );
 };

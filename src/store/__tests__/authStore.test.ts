@@ -118,7 +118,71 @@ describe('authStore', () => {
 
     await useAuthStore.getState().logout();
 
+    expect(supabase.auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
     expect(useAuthStore.getState().user).toBeNull();
+  });
+
+  it('usa scope global en logout cuando se solicita explícitamente y scope local ante eventos inválidos', async () => {
+    useAuthStore.setState({
+      user: {
+        id: 'user-123',
+        phone: '5351234567',
+        nombre: 'Juan Pérez',
+        avatar_url: null,
+        plan: 'free',
+        role: 'user',
+      },
+    });
+
+    (supabase.auth.signOut as any).mockResolvedValue({ error: null });
+
+    await useAuthStore.getState().logout('global');
+    expect(supabase.auth.signOut).toHaveBeenLastCalledWith({ scope: 'global' });
+
+    await useAuthStore.getState().logout({ type: 'click' } as any);
+    expect(supabase.auth.signOut).toHaveBeenLastCalledWith({ scope: 'local' });
+  });
+
+  it('mantiene la sesión en loadUser ante errores transitorios (429, 503 o isAcquireTimeout)', async () => {
+    const cachedUser = {
+      id: 'user-123',
+      phone: '5351234567',
+      nombre: 'Juan Pérez',
+      avatar_url: null,
+      plan: 'pro',
+      role: 'user',
+    };
+    localStorage.setItem('matum_cached_user', JSON.stringify(cachedUser));
+
+    (supabase.auth.getSession as any).mockResolvedValueOnce({
+      data: { session: null },
+      error: { status: 429, code: 'over_request_rate_limit', message: 'Rate limit' },
+    });
+
+    await useAuthStore.getState().loadUser();
+
+    expect(useAuthStore.getState().user?.id).toBe('user-123');
+    expect(localStorage.getItem('matum_cached_user')).not.toBeNull();
+
+    (supabase.auth.getSession as any).mockResolvedValueOnce({
+      data: { session: null },
+      error: { name: 'AuthRetryableFetchError', status: 503, message: 'Service unavailable' },
+    });
+
+    await useAuthStore.getState().loadUser();
+
+    expect(useAuthStore.getState().user?.id).toBe('user-123');
+    expect(localStorage.getItem('matum_cached_user')).not.toBeNull();
+
+    (supabase.auth.getSession as any).mockResolvedValueOnce({
+      data: { session: null },
+      error: { isAcquireTimeout: true, message: 'Lock timeout' },
+    });
+
+    await useAuthStore.getState().loadUser();
+
+    expect(useAuthStore.getState().user?.id).toBe('user-123');
+    expect(localStorage.getItem('matum_cached_user')).not.toBeNull();
   });
 
   it('limpia el usuario cacheado si loadUser verifica online que ya no hay sesión en Supabase', async () => {
@@ -176,5 +240,54 @@ describe('authStore', () => {
 
     expect(supabase.auth.refreshSession).toHaveBeenCalledTimes(1);
     expect(useAuthStore.getState().user?.id).toBe('admin-1');
+  });
+
+  it('no cierra la sesión en refreshSessionIfNeeded ante errores transitorios (429, 503 o isAcquireTimeout)', async () => {
+    vi.useFakeTimers();
+    const baseTime = Date.now() + 60_000;
+    vi.setSystemTime(baseTime);
+
+    try {
+      const adminUser = {
+        id: 'admin-1',
+        phone: '5359991976',
+        nombre: 'Admin',
+        avatar_url: null,
+        plan: 'premium' as const,
+        role: 'admin' as const,
+      };
+      useAuthStore.setState({ user: adminUser, isInitialized: true });
+      localStorage.setItem('matum_cached_user', JSON.stringify(adminUser));
+
+      (supabase.auth.getSession as any).mockResolvedValueOnce({
+        data: { session: null },
+        error: { status: 429, code: 'over_request_rate_limit', message: 'Rate limit' },
+      });
+      await useAuthStore.getState().refreshSessionIfNeeded();
+      expect(useAuthStore.getState().user?.id).toBe('admin-1');
+
+      vi.setSystemTime(baseTime + 35_000);
+      (supabase.auth.getSession as any).mockResolvedValueOnce({
+        data: { session: null },
+        error: null,
+      });
+      (supabase.auth.refreshSession as any).mockResolvedValueOnce({
+        data: { session: null },
+        error: { name: 'AuthRetryableFetchError', status: 503, message: 'Retryable' },
+      });
+      await useAuthStore.getState().refreshSessionIfNeeded();
+      expect(useAuthStore.getState().user?.id).toBe('admin-1');
+
+      vi.setSystemTime(baseTime + 70_000);
+      (supabase.auth.getSession as any).mockResolvedValueOnce({
+        data: { session: null },
+        error: { isAcquireTimeout: true, message: 'Lock timeout' },
+      });
+      await useAuthStore.getState().refreshSessionIfNeeded();
+      expect(useAuthStore.getState().user?.id).toBe('admin-1');
+      expect(localStorage.getItem('matum_cached_user')).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

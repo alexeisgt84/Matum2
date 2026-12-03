@@ -220,7 +220,7 @@ export const ProfilePage = () => {
               <MenuItem
                 icon={LogOut}
                 label="Cerrar Sesión"
-                onClick={logout}
+                onClick={() => void logout('local')}
                 showArrow={false}
                 iconBgColorClass="bg-red-500/10 text-red-500"
                 textColorClass="text-danger font-semibold"

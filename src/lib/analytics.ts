@@ -141,6 +141,8 @@ export interface OverallAnalyticsSummary {
   totalReferralViews: number;
   activeStoresCount: number;
   activeUsersCount: number;
+  registeredUsersCount: number;
+  newUsersInPeriodCount: number;
   countriesCount: number;
   topStore: { name: string; views: number } | null;
   topProduct: { name: string; views: number } | null;
@@ -627,8 +629,22 @@ const fetchAllAnalyticsEvents = async (startDateIso?: string): Promise<ViewEvent
  * Carga y computa todas las métricas de visitas organizadas por tienda, usuario y referidos.
  */
 export const fetchViewsAnalytics = async (dateRange: 'all' | 'today' | '7d' | '30d' = 'all'): Promise<AnalyticsData> => {
+  let startDateIso: string | undefined;
+  if (dateRange !== 'all') {
+    const now = new Date();
+    const startDate = new Date();
+    if (dateRange === 'today') {
+      startDate.setHours(0, 0, 0, 0);
+    } else if (dateRange === '7d') {
+      startDate.setDate(now.getDate() - 7);
+    } else if (dateRange === '30d') {
+      startDate.setDate(now.getDate() - 30);
+    }
+    startDateIso = startDate.toISOString();
+  }
+
   // 1. Cargar catálogos, productos y usuarios en paralelo
-  const [catalogsRes, productsRes, usersRes] = await Promise.all([
+  const [catalogsRes, productsRes, initialUsersRes, newUsersRes] = await Promise.all([
     supabase
       .from('catalogs')
       .select('id, user_id, name, slug, logo_url, views_count, created_at, is_active')
@@ -639,12 +655,39 @@ export const fetchViewsAnalytics = async (dateRange: 'all' | 'today' | '7d' | '3
       .order('views_count', { ascending: false }),
     supabase
       .from('users')
-      .select('id, phone, full_name, plan, role, referral_code'),
+      .select('id, phone, full_name, plan, role, referral_code, created_at', { count: 'exact' }),
+    startDateIso
+      ? supabase
+          .from('users')
+          .select('id', { count: 'exact', head: true })
+          .gte('created_at', startDateIso)
+      : Promise.resolve({ count: null, error: null }),
   ]);
+
+  let usersRes = initialUsersRes;
+  if (usersRes.error) {
+    usersRes = await supabase
+      .from('users')
+      .select('id, phone, full_name, plan, role, referral_code', { count: 'exact' });
+  }
 
   const catalogs = catalogsRes.data || [];
   const products = productsRes.data || [];
-  const users = usersRes.data || [];
+  const users = (usersRes.data || []) as any[];
+  const usersCount = usersRes.count;
+
+  const registeredUsersCount = typeof usersCount === 'number' ? usersCount : users.length;
+  let newUsersInPeriodCount = registeredUsersCount;
+  if (dateRange !== 'all' && startDateIso) {
+    if (!newUsersRes.error && typeof newUsersRes.count === 'number') {
+      newUsersInPeriodCount = newUsersRes.count;
+    } else {
+      const startTimestamp = new Date(startDateIso).getTime();
+      newUsersInPeriodCount = users.filter(
+        (u) => u.created_at && new Date(u.created_at).getTime() >= startTimestamp
+      ).length;
+    }
+  }
 
   // Mapeos rápidos por ID
   const userMap = new Map<string, any>();
@@ -660,20 +703,6 @@ export const fetchViewsAnalytics = async (dateRange: 'all' | 'today' | '7d' | '3
   catalogs.forEach(c => catalogMap.set(c.id, c));
 
   // 2. Intentar leer eventos detallados de analytics_views
-  let startDateIso: string | undefined;
-  if (dateRange !== 'all') {
-    const now = new Date();
-    const startDate = new Date();
-    if (dateRange === 'today') {
-      startDate.setHours(0, 0, 0, 0);
-    } else if (dateRange === '7d') {
-      startDate.setDate(now.getDate() - 7);
-    } else if (dateRange === '30d') {
-      startDate.setDate(now.getDate() - 30);
-    }
-    startDateIso = startDate.toISOString();
-  }
-
   const events: ViewEvent[] = await fetchAllAnalyticsEvents(startDateIso);
   const timeSeries = buildTrafficTimeSeries(events, dateRange);
 
@@ -1042,7 +1071,9 @@ export const fetchViewsAnalytics = async (dateRange: 'all' | 'today' | '7d' | '3
       totalCombinedViews: totalStoreViews + totalProductViews,
       totalReferralViews,
       activeStoresCount: catalogs.filter(c => c.is_active).length,
-      activeUsersCount: users.length,
+      activeUsersCount: registeredUsersCount,
+      registeredUsersCount,
+      newUsersInPeriodCount,
       countriesCount: knownCountries.length,
       topStore,
       topProduct,

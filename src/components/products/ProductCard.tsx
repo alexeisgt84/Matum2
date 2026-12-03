@@ -1,6 +1,6 @@
 import React from 'react';
 import type { Product } from '../../types/product';
-import { Edit3, Trash2, Tag, Coins, Send, PackageX, PackageCheck, GripVertical, Share2, Link2Off, Eye, EyeOff, Truck, Clock, Star, ShieldCheck } from 'lucide-react';
+import { Edit3, Trash2, Tag, Coins, Send, PackageX, PackageCheck, GripVertical, Share2, Link2Off, Eye, EyeOff, Truck, Clock, Star, ShieldCheck, Megaphone } from 'lucide-react';
 
 import { shareContent } from '../../lib/share';
 import {
@@ -25,6 +25,8 @@ interface ProductCardProps {
   onToggleActive?: (product: Product) => void;
   onToggleFeatured?: (product: Product) => void;
   onUnlink?: (product: Product) => void;
+  onPromoteAd?: (product: Product) => void;
+  isPromotedInAds?: boolean;
   dragHandleProps?: any;
   isSelected?: boolean;
   onSelect?: (id: string) => void;
@@ -53,6 +55,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   onToggleActive,
   onToggleFeatured,
   onUnlink,
+  onPromoteAd,
+  isPromotedInAds = false,
   dragHandleProps,
   isSelected,
   onSelect,
@@ -258,6 +262,22 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         >
           <Share2 size={12} />
         </button>
+        {onPromoteAd && (
+          <button
+            type="button"
+            onClick={() => onPromoteAd(product)}
+            className={`p-1 px-1.5 rounded-md transition-colors text-[11px] flex items-center gap-1 ${
+              isPromotedInAds
+                ? 'text-amber-500 bg-amber-500/10 hover:bg-amber-500/20'
+                : 'text-gray-500 hover:text-accent hover:bg-accent/10'
+            }`}
+            title={isPromotedInAds ? 'Ya en anuncios · Agregar otro' : 'Agregar a anuncios'}
+            aria-label={`Agregar ${product.name} a anuncios`}
+          >
+            <Megaphone size={12} />
+            <span className="hidden sm:inline">Anunciar</span>
+          </button>
+        )}
         {onToggleActive && (
           <button 
             onClick={() => onToggleActive(product)}

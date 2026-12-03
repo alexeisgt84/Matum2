@@ -8,6 +8,7 @@ import * as offlineCache from '../../../lib/offlineCache';
 import * as shareLib from '../../../lib/share';
 import { clearShortLinkCache } from '../../../lib/shortLinks';
 import { clearPublicStoreSessionCache } from '../../../lib/publicStoreSessionCache';
+import { clearActiveAdsCache } from '../../../lib/ads';
 
 const { mockUseAuthStore } = vi.hoisted(() => ({
   mockUseAuthStore: vi.fn(() => ({ user: null as any })),
@@ -590,12 +591,20 @@ describe('PublicCatalogPage - categorías de productos disponibles', () => {
     catalogType = 'store',
     products,
     categories,
+    ads = [],
   }: {
     catalogType?: 'store' | 'marketplace';
     products: any[];
     categories: any[];
+    ads?: any[];
   }) => {
     vi.mocked(supabase.from).mockImplementation((table: string) => {
+      if (table === 'ads') {
+        const order2 = vi.fn().mockResolvedValue({ data: ads, error: null });
+        const order1 = vi.fn().mockReturnValue({ order: order2 });
+        const eqActive = vi.fn().mockReturnValue({ order: order1 });
+        return { select: vi.fn().mockReturnValue({ eq: eqActive }) } as any;
+      }
       if (table === 'system_settings') {
         return {
           select: vi.fn().mockResolvedValue({
@@ -892,5 +901,241 @@ describe('PublicCatalogPage - categorías de productos disponibles', () => {
 
     expect(screen.getByRole('button', { name: 'Hogar' })).toBeInTheDocument();
     expect(screen.getByText('Lámpara LED')).toBeInTheDocument();
+  });
+
+  it('oculta los controles de selección para anuncios cuando el usuario no es admin', async () => {
+    mockUseAuthStore.mockReturnValue({
+      user: { id: 'buyer-1', phone: '5355551111', role: 'user' },
+    });
+
+    mockStoreQueries({
+      categories: [{ id: 1, name: 'General', icon: 'tag', display_order: 0, is_active: true }],
+      products: [
+        {
+          id: 'p1',
+          name: 'Café Molido',
+          price: 500,
+          currency: 'CUP',
+          category_id: 1,
+          is_active: true,
+          is_out_of_stock: false,
+          stock_status: 'available',
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/mi-tienda']}>
+        <Routes>
+          <Route path="/:slug" element={<PublicCatalogPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Café Molido')).toBeInTheDocument();
+    });
+
+    expect(
+      screen.queryByRole('button', { name: /Seleccionar productos para anuncios/i })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Agregar Café Molido a anuncios/i })
+    ).not.toBeInTheDocument();
+  });
+
+  it('permite al admin general seleccionar múltiples productos en otra tienda y abrir el modal de anuncios', async () => {
+    mockUseAuthStore.mockReturnValue({
+      user: { id: 'admin-99', phone: '5350000000', role: 'admin' },
+    });
+
+    mockStoreQueries({
+      categories: [{ id: 1, name: 'General', icon: 'tag', display_order: 0, is_active: true }],
+      products: [
+        {
+          id: 'p1',
+          name: 'Café Molido',
+          price: 500,
+          currency: 'CUP',
+          category_id: 1,
+          is_active: true,
+          is_out_of_stock: false,
+          stock_status: 'available',
+        },
+        {
+          id: 'p2',
+          name: 'Té Verde',
+          price: 350,
+          currency: 'CUP',
+          category_id: 1,
+          is_active: true,
+          is_out_of_stock: false,
+          stock_status: 'available',
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/mi-tienda']}>
+        <Routes>
+          <Route path="/:slug" element={<PublicCatalogPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Café Molido')).toBeInTheDocument();
+    });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Seleccionar productos para anuncios' })
+    );
+
+    expect(screen.getByText(/Selección para anuncios \(0\)/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Seleccionar Café Molido para anuncios' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Seleccionar Té Verde para anuncios' }));
+
+    const promoteBtn = screen.getByRole('button', { name: /Agregar a anuncios \(2\)/i });
+    fireEvent.click(promoteBtn);
+
+    expect(await screen.findByText('Agregar 2 productos a anuncios')).toBeInTheDocument();
+    expect(screen.getByText('Productos seleccionados (2)')).toBeInTheDocument();
+  });
+
+  it('permite al admin general agregar un producto de su propia tienda desde el botón rápido', async () => {
+    // owner-1 es el dueño en mockStoreQueries
+    mockUseAuthStore.mockReturnValue({
+      user: { id: 'owner-1', phone: '5350000000', role: 'admin' },
+    });
+
+    mockStoreQueries({
+      categories: [{ id: 1, name: 'General', icon: 'tag', display_order: 0, is_active: true }],
+      products: [
+        {
+          id: 'p1',
+          name: 'Miel Orgánica',
+          price: 800,
+          currency: 'CUP',
+          category_id: 1,
+          is_active: true,
+          is_out_of_stock: false,
+          stock_status: 'available',
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/mi-tienda']}>
+        <Routes>
+          <Route path="/:slug" element={<PublicCatalogPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Miel Orgánica')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar Miel Orgánica a anuncios' }));
+
+    expect(await screen.findByText('Agregar producto a anuncios')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Miel Orgánica')).toBeInTheDocument();
+  });
+
+  it('muestra la sección de anuncios verticales debajo de la barra de categorías a visitantes y la oculta al dueño', async () => {
+    clearActiveAdsCache();
+    mockUseAuthStore.mockReturnValue({
+      user: { id: 'visitor-1', phone: '5355559999', role: 'user' },
+    });
+
+    const verticalAds = [
+      {
+        id: 'ad-v-1',
+        title: 'Promo Vertical Café',
+        subtitle: '500 CUP · Otra Tienda',
+        image_url: null,
+        cta_label: 'Ver producto',
+        badge_text: 'Patrocinado',
+        format: 'vertical',
+        destination_type: 'product',
+        whatsapp_phone: null,
+        whatsapp_message: null,
+        product_url: '/otra-tienda/p/prod-9',
+        target_catalog_id: 'cat-2',
+        target_product_id: 'prod-9',
+        show_in_store: true,
+        show_in_product: true,
+        show_in_directory: false,
+        priority: 10,
+        is_active: true,
+        starts_at: null,
+        ends_at: null,
+        impressions_count: 0,
+        clicks_count: 0,
+        created_by: 'admin-1',
+        created_at: '2026-12-03T10:00:00Z',
+        updated_at: '2026-12-03T10:00:00Z',
+      },
+    ];
+
+    mockStoreQueries({
+      categories: [{ id: 1, name: 'Bebidas', icon: 'coffee', display_order: 0, is_active: true }],
+      products: [
+        {
+          id: 'p1',
+          name: 'Té Helado',
+          price: 200,
+          currency: 'CUP',
+          category_id: 1,
+          is_active: true,
+          is_out_of_stock: false,
+          stock_status: 'available',
+        },
+      ],
+      ads: verticalAds,
+    });
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/mi-tienda']}>
+        <Routes>
+          <Route path="/:slug" element={<PublicCatalogPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    const verticalSection = await screen.findByRole('region', { name: 'Anuncios verticales' });
+    expect(verticalSection).toBeInTheDocument();
+    expect(screen.getByText('Promo Vertical Café')).toBeInTheDocument();
+
+    const categoryNav = screen.getByRole('navigation', { name: 'Categorías' });
+    expect(
+      categoryNav.compareDocumentPosition(verticalSection) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+
+    unmount();
+
+    // Para el dueño de la tienda no debe mostrarse la sección de anuncios
+    clearActiveAdsCache();
+    clearPublicStoreSessionCache();
+    mockUseAuthStore.mockReturnValue({
+      user: { id: 'owner-1', phone: '5350000000', role: 'user' },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/mi-tienda']}>
+        <Routes>
+          <Route path="/:slug" element={<PublicCatalogPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Té Helado')).toBeInTheDocument();
+    });
+
+    expect(
+      screen.queryByRole('region', { name: 'Anuncios verticales' })
+    ).not.toBeInTheDocument();
   });
 });

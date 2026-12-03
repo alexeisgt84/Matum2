@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { supabase } from '../lib/supabase';
 import { useAuthStore } from './authStore';
 import { isOffline } from '../lib/offlineCache';
+import { isTransientAuthError } from '../lib/authHelpers';
 import type { AuthRole, AuthUser } from '../types/auth';
 
 interface AdminUserState {
@@ -45,15 +46,17 @@ const expireLocalSessionIfOnline = () => {
  * Evita que supabase-js envíe la publishable key como fallback cuando no hay sesión.
  */
 async function getValidAdminAccessToken(): Promise<string> {
-  const { data: sessionData } = await supabase.auth.getSession();
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
   let session = sessionData?.session ?? null;
+  let refreshError: unknown = null;
 
   const expiresSoon =
     typeof session?.expires_at === 'number' &&
     session.expires_at * 1000 - Date.now() < 60_000;
 
   if ((!session?.access_token || expiresSoon) && typeof supabase.auth.refreshSession === 'function') {
-    const { data: refreshed } = await supabase.auth.refreshSession();
+    const { data: refreshed, error: err } = await supabase.auth.refreshSession();
+    refreshError = err ?? null;
     if (refreshed?.session) {
       session = refreshed.session;
     }
@@ -61,6 +64,9 @@ async function getValidAdminAccessToken(): Promise<string> {
 
   const accessToken = session?.access_token;
   if (!isValidJwt(accessToken)) {
+    if (isTransientAuthError(refreshError) || isTransientAuthError(sessionError)) {
+      throw new Error('No se pudo verificar tu sesión por un problema temporal de conexión. Inténtalo de nuevo.');
+    }
     expireLocalSessionIfOnline();
     throw new Error('Tu sesión ha expirado. Por favor, inicia sesión nuevamente.');
   }

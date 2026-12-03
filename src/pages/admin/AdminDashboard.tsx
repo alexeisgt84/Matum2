@@ -13,7 +13,8 @@ import {
   TrendingUp,
   ArrowRight,
   Layers,
-  Lock
+  Lock,
+  Megaphone
 } from 'lucide-react';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Switch } from '../../components/ui/Switch';
@@ -107,6 +108,13 @@ export const AdminDashboard = () => {
 
   const adminModules = [
     {
+      title: 'Gestión de Anuncios',
+      description: 'Crear y medir banners, tarjetas y popups en tiendas y productos',
+      icon: Megaphone,
+      path: '/admin/ads',
+      color: 'bg-pink-500/10 text-pink-600 dark:text-pink-400'
+    },
+    {
       title: 'Gestión de Catálogos',
       description: 'Supervisar, bloquear o eliminar catálogos y toda su información',
       icon: Layers,
@@ -198,7 +206,7 @@ export const AdminDashboard = () => {
         </div>
 
         {/* Indicadores rápidos */}
-        <div className="grid grid-cols-3 gap-2 pt-1">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
           <div className="bg-surface p-2.5 rounded-xl border border-border text-center">
             <span className="block text-[10px] text-secondary uppercase font-bold flex items-center justify-center gap-1">
               <Store size={11} className="text-blue-500" /> Tiendas
@@ -223,6 +231,17 @@ export const AdminDashboard = () => {
             </span>
             <span className="text-base font-black text-primary mt-0.5 block">
               {loadingSummary ? '...' : (summary?.totalReferralViews.toLocaleString() || '0')}
+            </span>
+          </div>
+
+          <div className="bg-surface p-2.5 rounded-xl border border-border text-center">
+            <span className="block text-[10px] text-secondary uppercase font-bold flex items-center justify-center gap-1">
+              <Users size={11} className="text-cyan-500" /> Usuarios
+            </span>
+            <span className="text-base font-black text-primary mt-0.5 block">
+              {loadingSummary
+                ? '...'
+                : ((summary?.registeredUsersCount ?? summary?.activeUsersCount ?? 0).toLocaleString())}
             </span>
           </div>
         </div>

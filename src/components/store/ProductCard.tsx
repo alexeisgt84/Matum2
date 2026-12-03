@@ -1,5 +1,5 @@
 import React from 'react';
-import { Minus, Plus, Share2, ShoppingBag, MessageCircle, Edit2, Ban, CheckCircle2 } from 'lucide-react';
+import { Minus, Plus, Share2, ShoppingBag, MessageCircle, Edit2, Ban, CheckCircle2, Check, Megaphone } from 'lucide-react';
 import type { PublicProduct } from '../../types/store';
 import type { PriceParts } from '../../lib/pricing';
 import { PriceTag } from './PriceTag';
@@ -14,6 +14,11 @@ interface ProductCardProps {
   priority?: boolean;
   isMarketplace?: boolean;
   isOwner?: boolean;
+  adSelectionMode?: boolean;
+  isSelectedForAd?: boolean;
+  isPromotedInAds?: boolean;
+  onToggleAdSelect?: () => void;
+  onQuickAddToAds?: () => void;
   onOpen: () => void;
   onAdd: () => void;
   onRemove: () => void;
@@ -32,6 +37,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   priority = false,
   isMarketplace = false,
   isOwner = false,
+  adSelectionMode = false,
+  isSelectedForAd = false,
+  isPromotedInAds = false,
+  onToggleAdSelect,
+  onQuickAddToAds,
   onOpen,
   onAdd,
   onRemove,
@@ -47,16 +57,28 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
   const isOutOfStock = Boolean(product.is_out_of_stock || product.stock_status === 'out_of_stock');
 
+  const handleCardActivate = () => {
+    if (adSelectionMode && onToggleAdSelect) {
+      onToggleAdSelect();
+      return;
+    }
+    onOpen();
+  };
+
   return (
     <article
       role="link"
       tabIndex={0}
-      onClick={onOpen}
+      onClick={handleCardActivate}
       onKeyDown={e => {
-        if (e.key === 'Enter') onOpen();
+        if (e.key === 'Enter') handleCardActivate();
       }}
       aria-label={product.name}
-      className="group relative flex flex-col justify-between cursor-pointer animate-store-fade-up focus-visible:outline-none rounded-card bg-surface/40 border border-border/70 hover:border-[var(--accent)]/40 p-1.5 transition-colors"
+      className={`group relative flex flex-col justify-between cursor-pointer animate-store-fade-up focus-visible:outline-none rounded-card bg-surface/40 border p-1.5 transition-colors ${
+        adSelectionMode && isSelectedForAd
+          ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/50 bg-[var(--accent)]/5'
+          : 'border-border/70 hover:border-[var(--accent)]/40'
+      }`}
     >
       <div>
         {/* Imagen */}
@@ -76,8 +98,28 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               </div>
             )}
 
+            {/* Checkbox de selección para anuncios (modo selección admin) */}
+            {adSelectionMode && (
+              <button
+                type="button"
+                onClick={stop(onToggleAdSelect)}
+                aria-label={
+                  isSelectedForAd
+                    ? `Quitar ${product.name} de selección para anuncios`
+                    : `Seleccionar ${product.name} para anuncios`
+                }
+                className={`absolute top-1.5 left-1.5 w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all shadow z-20 ${
+                  isSelectedForAd
+                    ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-text)] scale-105'
+                    : 'bg-black/50 border-white/80 text-transparent hover:border-white'
+                }`}
+              >
+                <Check size={13} strokeWidth={3} />
+              </button>
+            )}
+
             {/* Badge superior izquierdo: Tu publicación */}
-            {isMarketplace && isOwner && (
+            {!adSelectionMode && isMarketplace && isOwner && (
               <span className="absolute top-1.5 left-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-accent text-accent-text text-[9px] font-bold shadow-md z-10">
                 Tu producto
               </span>
@@ -89,6 +131,26 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                   Agotado
                 </span>
               </div>
+            )}
+
+            {/* Acción rápida: Agregar a anuncios (solo Admin General fuera de modo selección) */}
+            {!adSelectionMode && onQuickAddToAds && (
+              <button
+                type="button"
+                onClick={e => {
+                  e.stopPropagation();
+                  onQuickAddToAds();
+                }}
+                title={isPromotedInAds ? 'Ya en anuncios · Agregar otro anuncio' : 'Agregar a anuncios'}
+                aria-label={`Agregar ${product.name} a anuncios`}
+                className={`inline-flex absolute bottom-1.5 left-1.5 w-7 h-7 items-center justify-center rounded-full backdrop-blur-md transition-all active:scale-90 shadow-sm z-10 ${
+                  isPromotedInAds
+                    ? 'bg-amber-500/90 hover:bg-amber-500 text-slate-950'
+                    : 'bg-black/55 hover:bg-[var(--accent)] text-white hover:text-[var(--accent-text)]'
+                }`}
+              >
+                <Megaphone size={13} />
+              </button>
             )}
 
             {/* Compartir (en esquina inferior derecha para no interferir con las etiquetas) */}

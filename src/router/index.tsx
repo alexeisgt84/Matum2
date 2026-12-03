@@ -59,6 +59,9 @@ const ViewsAnalyticsPage = lazyWithRetry(() =>
 const AdminCatalogsPage = lazyWithRetry(() =>
   import('../pages/admin/AdminCatalogsPage').then((m) => ({ default: m.AdminCatalogsPage }))
 );
+const AdminAdsPage = lazyWithRetry(() =>
+  import('../pages/admin/AdminAdsPage').then((m) => ({ default: m.AdminAdsPage }))
+);
 const PublicCatalogPage = lazyWithRetry(() =>
   import('../pages/catalogs/PublicCatalogPage').then((m) => ({ default: m.PublicCatalogPage }))
 );
@@ -193,6 +196,10 @@ export const router = createBrowserRouter([
       {
         path: 'admin/catalogs',
         element: <AdminRoute><AdminCatalogsPage /></AdminRoute>,
+      },
+      {
+        path: 'admin/ads',
+        element: <AdminRoute><AdminAdsPage /></AdminRoute>,
       },
       {
         path: 's/:code',

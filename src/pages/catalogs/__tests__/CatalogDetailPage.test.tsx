@@ -1,5 +1,5 @@
 import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { HeaderProvider } from '../../../lib/HeaderContext';
@@ -463,5 +463,40 @@ describe('CatalogDetailPage - compartir selección múltiple', () => {
       text: '🔥 *Café Espresso* · 150 CUP\n🔗 https://nazaar.shop/s/SHORT1',
       imageUrls: ['https://cdn.test/p1.jpg'],
     });
+  });
+});
+
+describe('CatalogDetailPage - promoción directa a anuncios para admin', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    (mockUser as any).role = 'admin';
+  });
+
+  afterEach(() => {
+    delete (mockUser as any).role;
+  });
+
+  it('muestra botón Anunciar en tarjetas y barra masiva para admin y abre el modal', async () => {
+    renderPage();
+
+    const quickAdBtn = await screen.findByRole('button', {
+      name: 'Agregar Café Espresso a anuncios',
+    });
+    fireEvent.click(quickAdBtn);
+
+    expect(await screen.findByText('Agregar producto a anuncios')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Café Espresso')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Seleccionar Café Espresso' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Seleccionar Empanada' }));
+
+    const bulkAdBtn = await screen.findByRole('button', { name: 'Anunciar' });
+    fireEvent.click(bulkAdBtn);
+
+    expect(await screen.findByText('Agregar 2 productos a anuncios')).toBeInTheDocument();
+    expect(screen.getByText('Productos seleccionados (2)')).toBeInTheDocument();
   });
 });

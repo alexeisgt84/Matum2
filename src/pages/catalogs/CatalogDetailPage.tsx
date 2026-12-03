@@ -51,7 +51,8 @@ import {
   ChevronRight,
   Folder,
   ArrowUp,
-  ArrowDown
+  ArrowDown,
+  Megaphone
 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { shareContent } from '../../lib/share';
@@ -98,6 +99,9 @@ import type { WhatsAppMessage } from '../../types/message';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { CatalogStatusBar } from '../../components/catalogs/CatalogStatusBar';
 import { ScheduleSequenceModal } from '../../components/catalogs/ScheduleSequenceModal';
+import { QuickPromoteProductsModal } from '../../components/ads/QuickPromoteProductsModal';
+import { fetchPromotedProductIdsForCatalog } from '../../lib/ads';
+import type { PromoteProductCandidate } from '../../types/ad';
 import type { SequenceSchedule } from '../../types/catalog';
 import {
   groupProductsByCategory,
@@ -133,9 +137,45 @@ export const CatalogDetailPage = () => {
   const [catLoading, setCatLoading] = useState(true);
 
   const isOwner = catalog ? catalog.user_id === user?.id : false;
+  const isGeneralAdmin = user?.role === 'admin';
   const [catalogOwnerPlan, setCatalogOwnerPlan] = useState<string | null>(null);
   const catalogPlan = catalogOwnerPlan || user?.plan || 'free';
   const isPremium = catalogPlan === 'premium';
+
+  const [adPromoteProducts, setAdPromoteProducts] = useState<PromoteProductCandidate[] | null>(null);
+  const [promotedProductIds, setPromotedProductIds] = useState<Set<string>>(() => new Set());
+
+  useEffect(() => {
+    if (!isGeneralAdmin || !catalog?.id || isOffline()) {
+      setPromotedProductIds(new Set());
+      return;
+    }
+    let cancelled = false;
+    void fetchPromotedProductIdsForCatalog(catalog.id).then((ids) => {
+      if (!cancelled) {
+        setPromotedProductIds(ids);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isGeneralAdmin, catalog?.id]);
+
+  const toAdCandidate = useCallback(
+    (product: Product): PromoteProductCandidate => ({
+      id: product.id,
+      name: product.name,
+      description: product.description,
+      price: product.price,
+      currency: product.currency,
+      imagen_url: product.imagen_url,
+      catalog_id: catalog?.id || product.catalog_id,
+      catalog_name: catalog?.name || 'Tienda',
+      catalog_slug: catalog?.slug || catalog?.id || product.catalog_id,
+      is_public: catalog?.is_public,
+    }),
+    [catalog?.id, catalog?.name, catalog?.slug, catalog?.is_public]
+  );
 
   // Redirigir a colaboradores a la pestaña de productos por seguridad
   useEffect(() => {
@@ -1766,6 +1806,25 @@ export const CatalogDetailPage = () => {
                       <span className="text-[8px] font-bold uppercase tracking-widest">Desvincular</span>
                     </button>
                   )}
+
+                  {isGeneralAdmin && catalog && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const chosen = products
+                          .filter(p => selectedProductIds.includes(p.id))
+                          .map(toAdCandidate);
+                        if (chosen.length > 0) {
+                          setAdPromoteProducts(chosen);
+                        }
+                      }}
+                      className="flex flex-col items-center justify-center gap-1 py-2.5 rounded-2xl bg-surface-hover hover:bg-accent/10 text-secondary hover:text-accent border border-border hover:border-accent/20 transition-all group"
+                      title="Agregar productos seleccionados a anuncios"
+                    >
+                      <Megaphone size={16} className="group-hover:scale-110 transition-transform" />
+                      <span className="text-[8px] font-bold uppercase tracking-widest">Anunciar</span>
+                    </button>
+                  )}
                 </>
               )}
             </div>
@@ -2135,6 +2194,12 @@ export const CatalogDetailPage = () => {
                                             onToggleActive={handleToggleProductActive}
                                             onToggleFeatured={toggleProductFeatured}
                                             onUnlink={handleUnlinkProduct}
+                                            onPromoteAd={
+                                              isGeneralAdmin && catalog
+                                                ? (p) => setAdPromoteProducts([toAdCandidate(p)])
+                                                : undefined
+                                            }
+                                            isPromotedInAds={isGeneralAdmin && promotedProductIds.has(product.id)}
                                           />
                                         </div>
                                       )}
@@ -2220,6 +2285,12 @@ export const CatalogDetailPage = () => {
                                     onToggleActive={handleToggleProductActive}
                                     onToggleFeatured={toggleProductFeatured}
                                     onUnlink={handleUnlinkProduct}
+                                    onPromoteAd={
+                                      isGeneralAdmin && catalog
+                                        ? (p) => setAdPromoteProducts([toAdCandidate(p)])
+                                        : undefined
+                                    }
+                                    isPromotedInAds={isGeneralAdmin && promotedProductIds.has(product.id)}
                                   />
                             </div>
                           )}
@@ -3232,6 +3303,25 @@ export const CatalogDetailPage = () => {
           </div>
         </div>
       </Modal>
+
+      {isGeneralAdmin && (
+        <QuickPromoteProductsModal
+          isOpen={Boolean(adPromoteProducts)}
+          products={adPromoteProducts ?? []}
+          alreadyPromotedIds={promotedProductIds}
+          onClose={() => setAdPromoteProducts(null)}
+          onCreated={(created) => {
+            setPromotedProductIds((prev) => {
+              const next = new Set(prev);
+              for (const ad of created) {
+                if (ad.target_product_id) next.add(ad.target_product_id);
+              }
+              return next;
+            });
+            setSelectedProductIds([]);
+          }}
+        />
+      )}
     </div>
   );
 };

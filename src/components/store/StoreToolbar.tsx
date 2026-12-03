@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowUpDown, Check, Layers, Search, ShoppingBag, X } from 'lucide-react';
+import { ArrowUpDown, Check, Layers, Megaphone, Search, ShoppingBag, X } from 'lucide-react';
 import { DropdownMenu } from '../ui/DropdownMenu';
 import type { PublicCatalog, StoreSortBy } from '../../types/store';
 
@@ -16,6 +16,11 @@ interface StoreToolbarProps {
   showGroupToggle?: boolean;
   cartCount: number;
   onOpenCart: () => void;
+  adminAdSelection?: {
+    active: boolean;
+    selectedCount: number;
+    onToggleMode: () => void;
+  };
   children?: React.ReactNode;
 }
 
@@ -42,6 +47,7 @@ export const StoreToolbar: React.FC<StoreToolbarProps> = ({
   showGroupToggle = true,
   cartCount,
   onOpenCart,
+  adminAdSelection,
   children,
 }) => {
   return (
@@ -125,6 +131,37 @@ export const StoreToolbar: React.FC<StoreToolbarProps> = ({
               onClick: () => onSortChange(opt.value),
             }))}
           />
+
+          {/* Modo selección para anuncios (solo Admin General) */}
+          {adminAdSelection && (
+            <button
+              type="button"
+              onClick={adminAdSelection.onToggleMode}
+              aria-pressed={adminAdSelection.active}
+              aria-label={
+                adminAdSelection.active
+                  ? 'Salir de selección para anuncios'
+                  : 'Seleccionar productos para anuncios'
+              }
+              title={
+                adminAdSelection.active
+                  ? 'Salir de selección para anuncios'
+                  : 'Seleccionar productos para anuncios'
+              }
+              className={`relative flex-shrink-0 w-8 h-8 inline-flex items-center justify-center rounded-lg border transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent)] ${
+                adminAdSelection.active
+                  ? 'bg-[var(--accent)] text-[var(--accent-text)] border-[var(--accent)]'
+                  : 'bg-surface text-secondary border-border hover:text-primary hover:bg-surface-hover'
+              }`}
+            >
+              <Megaphone size={14} />
+              {adminAdSelection.selectedCount > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-slate-950 text-[10px] font-bold leading-4 text-center ring-1 ring-background">
+                  {adminAdSelection.selectedCount}
+                </span>
+              )}
+            </button>
+          )}
 
           {/* Carrito */}
           <button

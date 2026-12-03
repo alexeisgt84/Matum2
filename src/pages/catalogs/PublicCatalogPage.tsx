@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, Check, ChevronDown, ChevronRight, Folder, Search, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Check, ChevronDown, ChevronRight, Folder, Megaphone, Search, X } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { supabase } from '../../lib/supabase';
 import { matchesSearchTerms } from '../../lib/searchTerms';
@@ -62,7 +62,15 @@ import { CartFab, CartSheet, type MinOrderState } from '../../components/store/C
 import { ProductQuickView } from '../../components/store/ProductQuickView';
 import { StoreFooter } from '../../components/store/StoreFooter';
 import { CatalogInactiveView } from '../../components/store/CatalogInactiveView';
+import { AdBannerCarousel } from '../../components/ads/AdBannerCarousel';
+import { AdInFeedCard } from '../../components/ads/AdInFeedCard';
+import { AdModalPopup } from '../../components/ads/AdModalPopup';
+import { AdVerticalRail } from '../../components/ads/AdVerticalRail';
+import { QuickPromoteProductsModal } from '../../components/ads/QuickPromoteProductsModal';
+import { useActiveAds } from '../../hooks/useActiveAds';
+import { fetchPromotedProductIdsForCatalog, shouldShowAdsForContext } from '../../lib/ads';
 import { recordStoreView } from '../../lib/analytics';
+import type { PromoteProductCandidate } from '../../types/ad';
 import type {
   CartItem,
   PublicCatalog,
@@ -159,6 +167,10 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
   const [showOrderSuccess, setShowOrderSuccess] = useState(false);
   const [isCompactHeader, setIsCompactHeader] = useState(false);
   const [visibleCount, setVisibleCount] = useState(() => returnSession?.uiState?.visibleCount ?? 20);
+  const [isAdSelectMode, setIsAdSelectMode] = useState(false);
+  const [selectedAdProductIds, setSelectedAdProductIds] = useState<string[]>([]);
+  const [adPromoteProducts, setAdPromoteProducts] = useState<PromoteProductCandidate[] | null>(null);
+  const [promotedProductIds, setPromotedProductIds] = useState<Set<string>>(() => new Set());
 
   const toggleGroupByCategory = () => {
     setGroupByCategory(prev => {
@@ -529,6 +541,68 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
   const isCatalogOwner = !!user && catalog?.user_id === user?.id;
   const canSeeCommissions = isApprovedAffiliate || isCatalogOwner;
   const hasCatalogRole = !!user && (user.id === catalog?.user_id || user.role === 'admin');
+  const isGeneralAdmin = user?.role === 'admin' && !embedded;
+  const canShowAds = shouldShowAdsForContext({
+    placement: 'store',
+    user,
+    catalog,
+    embedded,
+  });
+  const {
+    bannerAds,
+    verticalAds,
+    inFeedAds,
+    modalAd,
+  } = useActiveAds({
+    placement: 'store',
+    enabled: canShowAds && !loading && !productsLoading && catalog?.is_active !== false,
+  });
+
+  useEffect(() => {
+    setIsAdSelectMode(false);
+    setSelectedAdProductIds([]);
+    setAdPromoteProducts(null);
+    setPromotedProductIds(new Set());
+  }, [slug]);
+
+  useEffect(() => {
+    if (!isGeneralAdmin || !catalog?.id || isOffline()) {
+      return;
+    }
+    let cancelled = false;
+    void fetchPromotedProductIdsForCatalog(catalog.id).then(ids => {
+      if (!cancelled) {
+        setPromotedProductIds(ids);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isGeneralAdmin, catalog?.id]);
+
+  const toAdCandidate = useCallback(
+    (product: PublicProduct): PromoteProductCandidate => ({
+      id: product.id,
+      name: product.name,
+      description: product.description,
+      price: product.price,
+      currency: product.currency,
+      imagen_url: product.imagen_url,
+      catalog_id: catalog?.id || product.catalog_id || '',
+      catalog_name: catalog?.name || 'Tienda',
+      catalog_slug: catalog?.slug || slug || catalog?.id || '',
+      is_public: catalog?.is_public,
+    }),
+    [catalog?.id, catalog?.name, catalog?.slug, catalog?.is_public, slug]
+  );
+
+  const toggleAdProductSelection = useCallback((productId: string) => {
+    setSelectedAdProductIds(prev =>
+      prev.includes(productId)
+        ? prev.filter(id => id !== productId)
+        : [...prev, productId]
+    );
+  }, []);
 
   useEffect(() => {
     if (!selectedProduct || !catalog?.id || !slug) return;
@@ -1418,6 +1492,22 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
         showGroupToggle={availableCategories.length > 0}
         cartCount={totalItemsCount}
         onOpenCart={() => setIsCartOpen(true)}
+        adminAdSelection={
+          isGeneralAdmin
+            ? {
+                active: isAdSelectMode,
+                selectedCount: selectedAdProductIds.length,
+                onToggleMode: () => {
+                  setIsAdSelectMode(prev => {
+                    if (prev) {
+                      setSelectedAdProductIds([]);
+                    }
+                    return !prev;
+                  });
+                },
+              }
+            : undefined
+        }
       >
         <CategoryRail
           categories={availableCategories}
@@ -1429,6 +1519,60 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
       </StoreToolbar>
 
       <main className="flex-1 w-full max-w-6xl mx-auto px-3 pt-3 pb-3">
+        {isGeneralAdmin && isAdSelectMode && (
+          <div className="mb-3 p-2.5 rounded-xl bg-[var(--accent)]/10 border border-[var(--accent)]/30 flex flex-wrap items-center justify-between gap-2 animate-store-fade-up">
+            <div className="flex items-center gap-2 min-w-0">
+              <Megaphone size={15} className="text-[var(--accent)] flex-shrink-0" />
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-primary truncate">
+                  Selección para anuncios ({selectedAdProductIds.length})
+                </p>
+                <p className="text-[10px] text-secondary truncate">
+                  Toca los productos que deseas promocionar en la app
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 flex-shrink-0">
+              {filteredProducts.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const allIds = filteredProducts.map(p => p.id);
+                    const allSelected =
+                      allIds.length > 0 &&
+                      allIds.every(id => selectedAdProductIds.includes(id));
+                    setSelectedAdProductIds(allSelected ? [] : allIds);
+                  }}
+                  className="h-7 px-2.5 rounded-lg bg-surface hover:bg-surface-hover border border-border text-[11px] font-semibold text-primary transition-colors"
+                >
+                  {filteredProducts.length > 0 &&
+                  filteredProducts.every(p => selectedAdProductIds.includes(p.id))
+                    ? 'Deseleccionar'
+                    : `Todos (${filteredProducts.length})`}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setIsAdSelectMode(false);
+                  setSelectedAdProductIds([]);
+                }}
+                className="h-7 px-2.5 rounded-lg bg-surface hover:bg-surface-hover border border-border text-[11px] font-semibold text-secondary hover:text-primary transition-colors"
+              >
+                Salir
+              </button>
+            </div>
+          </div>
+        )}
+
+        {canShowAds && !productsLoading && verticalAds.length > 0 && (
+          <AdVerticalRail ads={verticalAds} placement="store" className="mb-3" />
+        )}
+
+        {canShowAds && !productsLoading && bannerAds.length > 0 && (
+          <AdBannerCarousel ads={bannerAds} placement="store" className="mb-3" />
+        )}
+
         {productsLoading ? (
           <ProductGridSkeleton count={8} />
         ) : filteredProducts.length === 0 ? (
@@ -1462,60 +1606,85 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
             <div className="space-y-4">
               {groupedDisplayedProducts.map((group, groupIdx) => {
                 const isCollapsed = !!collapsedCategories[group.key];
+                const shouldInsertGroupAd =
+                  canShowAds &&
+                  inFeedAds.length > 0 &&
+                  (groupIdx === 0 || (groupIdx > 0 && groupIdx % 2 === 0));
+                const groupAd = shouldInsertGroupAd
+                  ? inFeedAds[(groupIdx === 0 ? 0 : Math.floor(groupIdx / 2)) % inFeedAds.length]
+                  : null;
                 return (
-                  <section key={group.key} className="space-y-2">
-                    {/* Separador de Categoría */}
-                    <div
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => toggleCategoryCollapse(group.key)}
-                      onKeyDown={e => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          toggleCategoryCollapse(group.key);
-                        }
-                      }}
-                      className="flex items-center gap-2 py-1.5 px-2.5 bg-surface/80 hover:bg-surface border border-border cursor-pointer select-none transition-colors"
-                    >
-                      <span className="w-5 h-5 inline-flex items-center justify-center bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30 flex-shrink-0">
-                        {group.icon ? <CategoryIcon name={group.icon} size={12} /> : <Folder size={12} />}
-                      </span>
-                      <h2 className="font-display text-xs font-bold uppercase tracking-wider text-primary truncate">
-                        {group.name}
-                      </h2>
-                      <div className="h-px flex-1 bg-border mx-1" />
-                      <span className="text-[10px] font-semibold text-secondary tabular-nums px-1.5 py-0.5 bg-background border border-border">
-                        {group.items.length} {group.items.length === 1 ? 'producto' : 'productos'}
-                      </span>
-                      <span className="text-secondary">
-                        {isCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
-                      </span>
-                    </div>
-
-                    {!isCollapsed && (
-                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
-                        {group.items.map((product, idx) => (
-                          <ProductCard
-                            key={product.id}
-                            product={product}
-                            quantity={getProductQuantity(product.id)}
-                            price={getPriceParts(product, pricingCtx)}
-                            showCommission={canSeeCommissions}
-                            priority={groupIdx === 0 && idx < 4}
-                            isMarketplace={isMarketplace}
-                            isOwner={Boolean(user?.phone && isSamePhone(user.phone, product.contact_phone))}
-                            onOpen={() => openProductDetail(product)}
-                            onAdd={() => addToCart(product)}
-                            onRemove={() => removeFromCart(product.id)}
-                            onShare={e => handleShareProduct(product, e)}
-                            onToggleStock={() => handleToggleProductStock(product)}
-                            onEditMarketplace={() => setEditingProduct(product)}
-                            onContactWhatsApp={() => handleAskProductWhatsApp(product)}
-                          />
-                        ))}
+                  <React.Fragment key={group.key}>
+                    <section className="space-y-2">
+                      {/* Separador de Categoría */}
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => toggleCategoryCollapse(group.key)}
+                        onKeyDown={e => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            toggleCategoryCollapse(group.key);
+                          }
+                        }}
+                        className="flex items-center gap-2 py-1.5 px-2.5 bg-surface/80 hover:bg-surface border border-border cursor-pointer select-none transition-colors"
+                      >
+                        <span className="w-5 h-5 inline-flex items-center justify-center bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30 flex-shrink-0">
+                          {group.icon ? <CategoryIcon name={group.icon} size={12} /> : <Folder size={12} />}
+                        </span>
+                        <h2 className="font-display text-xs font-bold uppercase tracking-wider text-primary truncate">
+                          {group.name}
+                        </h2>
+                        <div className="h-px flex-1 bg-border mx-1" />
+                        <span className="text-[10px] font-semibold text-secondary tabular-nums px-1.5 py-0.5 bg-background border border-border">
+                          {group.items.length} {group.items.length === 1 ? 'producto' : 'productos'}
+                        </span>
+                        <span className="text-secondary">
+                          {isCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+                        </span>
                       </div>
+
+                      {!isCollapsed && (
+                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
+                          {group.items.map((product, idx) => (
+                            <ProductCard
+                              key={product.id}
+                              product={product}
+                              quantity={getProductQuantity(product.id)}
+                              price={getPriceParts(product, pricingCtx)}
+                              showCommission={canSeeCommissions}
+                              priority={groupIdx === 0 && idx < 4}
+                              isMarketplace={isMarketplace}
+                              isOwner={Boolean(user?.phone && isSamePhone(user.phone, product.contact_phone))}
+                              adSelectionMode={isGeneralAdmin && isAdSelectMode}
+                              isSelectedForAd={selectedAdProductIds.includes(product.id)}
+                              isPromotedInAds={isGeneralAdmin && promotedProductIds.has(product.id)}
+                              onToggleAdSelect={() => toggleAdProductSelection(product.id)}
+                              onQuickAddToAds={
+                                isGeneralAdmin
+                                  ? () => setAdPromoteProducts([toAdCandidate(product)])
+                                  : undefined
+                              }
+                              onOpen={() => openProductDetail(product)}
+                              onAdd={() => addToCart(product)}
+                              onRemove={() => removeFromCart(product.id)}
+                              onShare={e => handleShareProduct(product, e)}
+                              onToggleStock={() => handleToggleProductStock(product)}
+                              onEditMarketplace={() => setEditingProduct(product)}
+                              onContactWhatsApp={() => handleAskProductWhatsApp(product)}
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </section>
+                    {groupAd && (
+                      <AdInFeedCard
+                        ad={groupAd}
+                        placement="store"
+                        variant="directory"
+                      />
                     )}
-                  </section>
+                  </React.Fragment>
                 );
               })}
             </div>
@@ -1529,25 +1698,55 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
         ) : (
           <>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
-              {displayedProducts.map((product, idx) => (
-                <ProductCard
-                  key={product.id}
-                  product={product}
-                  quantity={getProductQuantity(product.id)}
-                  price={getPriceParts(product, pricingCtx)}
-                  showCommission={canSeeCommissions}
-                  priority={idx < 4}
-                  isMarketplace={isMarketplace}
-                  isOwner={Boolean(user?.phone && isSamePhone(user.phone, product.contact_phone))}
-                  onOpen={() => openProductDetail(product)}
-                  onAdd={() => addToCart(product)}
-                  onRemove={() => removeFromCart(product.id)}
-                  onShare={e => handleShareProduct(product, e)}
-                  onToggleStock={() => handleToggleProductStock(product)}
-                  onEditMarketplace={() => setEditingProduct(product)}
-                  onContactWhatsApp={() => handleAskProductWhatsApp(product)}
-                />
-              ))}
+              {displayedProducts.map((product, idx) => {
+                const showAdAfterItem =
+                  canShowAds &&
+                  inFeedAds.length > 0 &&
+                  ((idx + 1) % 6 === 0 ||
+                    (displayedProducts.length >= 2 &&
+                      displayedProducts.length < 6 &&
+                      idx === displayedProducts.length - 1));
+                const inFeedAd = showAdAfterItem
+                  ? inFeedAds[Math.floor(idx / 6) % inFeedAds.length]
+                  : null;
+
+                return (
+                  <React.Fragment key={product.id}>
+                    <ProductCard
+                      product={product}
+                      quantity={getProductQuantity(product.id)}
+                      price={getPriceParts(product, pricingCtx)}
+                      showCommission={canSeeCommissions}
+                      priority={idx < 4}
+                      isMarketplace={isMarketplace}
+                      isOwner={Boolean(user?.phone && isSamePhone(user.phone, product.contact_phone))}
+                      adSelectionMode={isGeneralAdmin && isAdSelectMode}
+                      isSelectedForAd={selectedAdProductIds.includes(product.id)}
+                      isPromotedInAds={isGeneralAdmin && promotedProductIds.has(product.id)}
+                      onToggleAdSelect={() => toggleAdProductSelection(product.id)}
+                      onQuickAddToAds={
+                        isGeneralAdmin
+                          ? () => setAdPromoteProducts([toAdCandidate(product)])
+                          : undefined
+                      }
+                      onOpen={() => openProductDetail(product)}
+                      onAdd={() => addToCart(product)}
+                      onRemove={() => removeFromCart(product.id)}
+                      onShare={e => handleShareProduct(product, e)}
+                      onToggleStock={() => handleToggleProductStock(product)}
+                      onEditMarketplace={() => setEditingProduct(product)}
+                      onContactWhatsApp={() => handleAskProductWhatsApp(product)}
+                    />
+                    {inFeedAd && (
+                      <AdInFeedCard
+                        ad={inFeedAd}
+                        placement="store"
+                        variant="grid"
+                      />
+                    )}
+                  </React.Fragment>
+                );
+              })}
             </div>
 
             {visibleCount < filteredProducts.length && (
@@ -1598,7 +1797,7 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
         </div>
       )}
 
-      {!isMarketplace && (
+      {!isMarketplace && !(isGeneralAdmin && isAdSelectMode) && (
         <CartFab
           count={totalItemsCount}
           totals={totals}
@@ -1751,6 +1950,71 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
           )}
         </div>
       </Modal>
+
+      {isGeneralAdmin && isAdSelectMode && selectedAdProductIds.length > 0 && (
+        <div className="fixed bottom-3 inset-x-3 z-40 max-w-xl mx-auto">
+          <div className="rounded-2xl bg-surface/95 backdrop-blur-xl border border-[var(--accent)]/40 shadow-2xl p-2.5 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-7 h-7 rounded-full bg-[var(--accent)] text-[var(--accent-text)] text-xs font-extrabold flex items-center justify-center flex-shrink-0 tabular-nums">
+                {selectedAdProductIds.length}
+              </span>
+              <span className="text-xs font-semibold text-primary truncate">
+                {selectedAdProductIds.length === 1
+                  ? '1 producto seleccionado'
+                  : `${selectedAdProductIds.length} productos seleccionados`}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 flex-shrink-0">
+              <button
+                type="button"
+                onClick={() => setSelectedAdProductIds([])}
+                className="h-9 px-2.5 rounded-xl bg-surface-hover border border-border text-xs font-semibold text-secondary hover:text-primary transition-colors"
+              >
+                Limpiar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const chosen = products
+                    .filter(p => selectedAdProductIds.includes(p.id))
+                    .map(toAdCandidate);
+                  if (chosen.length > 0) {
+                    setAdPromoteProducts(chosen);
+                  }
+                }}
+                className="h-9 px-3.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-text)] text-xs font-bold inline-flex items-center gap-1.5 shadow-md transition-all active:scale-95"
+              >
+                <Megaphone size={14} />
+                <span>Agregar a anuncios ({selectedAdProductIds.length})</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {isGeneralAdmin && (
+        <QuickPromoteProductsModal
+          isOpen={Boolean(adPromoteProducts)}
+          products={adPromoteProducts ?? []}
+          alreadyPromotedIds={promotedProductIds}
+          onClose={() => setAdPromoteProducts(null)}
+          onCreated={created => {
+            setPromotedProductIds(prev => {
+              const next = new Set(prev);
+              for (const ad of created) {
+                if (ad.target_product_id) next.add(ad.target_product_id);
+              }
+              return next;
+            });
+            setSelectedAdProductIds([]);
+            setIsAdSelectMode(false);
+          }}
+        />
+      )}
+
+      {canShowAds && modalAd && (
+        <AdModalPopup ad={modalAd} placement="store" />
+      )}
     </div>
   );
 };

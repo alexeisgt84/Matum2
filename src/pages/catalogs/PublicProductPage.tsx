@@ -13,6 +13,7 @@ import {
   Truck,
   Clock,
   ShieldCheck,
+  Megaphone,
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { supabase } from '../../lib/supabase';
@@ -63,6 +64,14 @@ import { ProductBadgesOverlay } from '../../components/products/ProductBadges';
 import { ProductCollapsibleDetails } from '../../components/products/ProductCollapsibleDetails';
 import { WhatsAppIcon } from '../../components/store/SocialIcons';
 import { CatalogInactiveView } from '../../components/store/CatalogInactiveView';
+import { AdBannerCarousel } from '../../components/ads/AdBannerCarousel';
+import { AdInFeedCard } from '../../components/ads/AdInFeedCard';
+import { AdModalPopup } from '../../components/ads/AdModalPopup';
+import { AdVerticalRail } from '../../components/ads/AdVerticalRail';
+import { QuickPromoteProductsModal } from '../../components/ads/QuickPromoteProductsModal';
+import { useActiveAds } from '../../hooks/useActiveAds';
+import { fetchPromotedProductIdsForCatalog, shouldShowAdsForContext } from '../../lib/ads';
+import type { PromoteProductCandidate } from '../../types/ad';
 import type { CartItem, PublicCatalog, PublicProduct } from '../../types/store';
 
 const CATALOG_SELECT =
@@ -137,6 +146,8 @@ export const PublicProductPage: React.FC = () => {
   const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
   const [showOrderSuccess, setShowOrderSuccess] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [isAdPromoteOpen, setIsAdPromoteOpen] = useState(false);
+  const [promotedProductIds, setPromotedProductIds] = useState<Set<string>>(() => new Set());
 
   const isMarketplace = Boolean(
     catalog?.catalog_type === 'marketplace' ||
@@ -568,6 +579,38 @@ export const PublicProductPage: React.FC = () => {
   const isApprovedAffiliate = myAffiliation?.status === 'approved';
   const isCatalogOwner = !!user && catalog?.user_id === user?.id;
   const canSeeCommissions = isApprovedAffiliate || isCatalogOwner;
+  const isGeneralAdmin = user?.role === 'admin';
+  const canShowAds = shouldShowAdsForContext({
+    placement: 'product',
+    user,
+    catalog,
+    product,
+  });
+  const {
+    bannerAds,
+    verticalAds,
+    inFeedAds,
+    modalAd,
+  } = useActiveAds({
+    placement: 'product',
+    enabled: canShowAds && !loading && Boolean(product) && catalog?.is_active !== false,
+  });
+
+  useEffect(() => {
+    if (!isGeneralAdmin || !catalog?.id || isOffline()) {
+      setPromotedProductIds(new Set());
+      return;
+    }
+    let cancelled = false;
+    void fetchPromotedProductIdsForCatalog(catalog.id).then((ids) => {
+      if (!cancelled) {
+        setPromotedProductIds(ids);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isGeneralAdmin, catalog?.id]);
 
   useEffect(() => {
     if (!product || !catalog) return;
@@ -974,6 +1017,23 @@ export const PublicProductPage: React.FC = () => {
           </Link>
 
           <div className="flex items-center gap-0.5 flex-shrink-0">
+            {isGeneralAdmin && (
+              <button
+                type="button"
+                onClick={() => setIsAdPromoteOpen(true)}
+                className={`${iconBtn} ${
+                  promotedProductIds.has(product.id) ? 'text-amber-500' : ''
+                }`}
+                aria-label="Agregar producto a anuncios"
+                title={
+                  promotedProductIds.has(product.id)
+                    ? 'Ya en anuncios · Agregar otro'
+                    : 'Agregar a anuncios'
+                }
+              >
+                <Megaphone size={17} />
+              </button>
+            )}
             <button
               type="button"
               onClick={handleShareProduct}
@@ -1208,8 +1268,17 @@ export const PublicProductPage: React.FC = () => {
           </div>
         </div>
 
+        {/* Anuncios verticales y banner patrocinado */}
+        {canShowAds && verticalAds.length > 0 && (
+          <AdVerticalRail ads={verticalAds} placement="product" className="mt-8" />
+        )}
+
+        {canShowAds && bannerAds.length > 0 && (
+          <AdBannerCarousel ads={bannerAds} placement="product" className="mt-8" />
+        )}
+
         {/* Productos relacionados */}
-        {relatedProducts.length > 0 && (
+        {relatedProducts.length > 0 ? (
           <section className="mt-14 pt-8 border-t border-border/60">
             <div className="flex items-center justify-between mb-5">
               <h2 className="font-display text-xl font-semibold text-primary">
@@ -1223,98 +1292,126 @@ export const PublicProductPage: React.FC = () => {
               </Link>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-              {relatedProducts.map(rel => {
+              {relatedProducts.map((rel, relIdx) => {
                 const relQty =
                   cart.find(item => item.product.id === rel.id)?.quantity ?? 0;
+                const shouldInsertInFeedAd =
+                  canShowAds &&
+                  inFeedAds.length > 0 &&
+                  (relIdx === 1 || (relatedProducts.length < 2 && relIdx === relatedProducts.length - 1));
                 return (
-                  <ProductCard
-                    key={rel.id}
-                    product={rel}
-                    quantity={relQty}
-                    price={getPriceParts(rel, pricingCtx)}
-                    showCommission={canSeeCommissions}
-                    isMarketplace={isMarketplace}
-                    onOpen={() =>
-                      navigate(`/${slug}/p/${rel.id}${location.search}`, {
-                        state: {
-                          fromStore: navState?.fromStore,
-                          fromRelated: true,
-                          catalog,
-                          product: rel,
-                          vendorPhone,
-                          vendorPlan,
-                        },
-                      })
-                    }
-                    onAdd={() =>
-                      setCart(prev => {
-                        const existing = prev.find(i => i.product.id === rel.id);
-                        const nextCart = existing
-                          ? prev.map(i =>
-                              i.product.id === rel.id ? { ...i, quantity: i.quantity + 1 } : i
-                            )
-                          : [...prev, { product: rel, quantity: 1 }];
-                        persistCartNow(nextCart);
-                        return nextCart;
-                      })
-                    }
-                    onRemove={() =>
-                      setCart(prev => {
-                        const existing = prev.find(i => i.product.id === rel.id);
-                        if (!existing) return prev;
-                        const nextCart =
-                          existing.quantity === 1
-                            ? prev.filter(i => i.product.id !== rel.id)
-                            : prev.map(i =>
-                                i.product.id === rel.id ? { ...i, quantity: i.quantity - 1 } : i
-                              );
-                        persistCartNow(nextCart);
-                        return nextCart;
-                      })
-                    }
-                    onShare={async e => {
-                      e.stopPropagation();
-                      const baseUrl = getAppUrl();
-                      const urlRef = new URLSearchParams(location.search).get('ref');
-                      const effectiveRef = shareAffiliateCode || urlRef;
-                      const refParam = effectiveRef
-                        ? `?ref=${effectiveRef}`
-                        : (location.search || '');
-                      const longRelProductUrl = slug ? `${baseUrl}/${slug}/p/${rel.id}${refParam}` : '';
-                      const relStoreUrl = slug ? `${baseUrl}/${slug}${refParam}` : '';
-                      const relProductUrl =
-                        slug && catalog.id && shareTemplateUsesProductUrl(catalog.share_template)
-                          ? await getOrCreateShortLink({
-                              baseUrl,
-                              catalogId: catalog.id,
-                              productId: rel.id,
-                              referralCode: effectiveRef,
-                              fallbackUrl: longRelProductUrl,
-                            })
-                          : longRelProductUrl;
-                      const text = formatProductShareText({
-                        shareTemplate: catalog.share_template,
-                        productName: rel.name,
-                        productDescription: rel.description,
-                        priceText: getPriceText(rel, pricingCtx),
-                        currencyText: '',
-                        catalogName: catalog.name,
-                        contactNumber: vendorPhone,
-                        productUrl: relProductUrl,
-                        storeUrl: relStoreUrl,
-                      });
-                      await shareContent({
-                        title: rel.name,
-                        text,
-                        imageUrl: rel.imagen_url || undefined,
-                      });
-                    }}
-                  />
+                  <React.Fragment key={rel.id}>
+                    <ProductCard
+                      product={rel}
+                      quantity={relQty}
+                      price={getPriceParts(rel, pricingCtx)}
+                      showCommission={canSeeCommissions}
+                      isMarketplace={isMarketplace}
+                      onOpen={() =>
+                        navigate(`/${slug}/p/${rel.id}${location.search}`, {
+                          state: {
+                            fromStore: navState?.fromStore,
+                            fromRelated: true,
+                            catalog,
+                            product: rel,
+                            vendorPhone,
+                            vendorPlan,
+                          },
+                        })
+                      }
+                      onAdd={() =>
+                        setCart(prev => {
+                          const existing = prev.find(i => i.product.id === rel.id);
+                          const nextCart = existing
+                            ? prev.map(i =>
+                                i.product.id === rel.id ? { ...i, quantity: i.quantity + 1 } : i
+                              )
+                            : [...prev, { product: rel, quantity: 1 }];
+                          persistCartNow(nextCart);
+                          return nextCart;
+                        })
+                      }
+                      onRemove={() =>
+                        setCart(prev => {
+                          const existing = prev.find(i => i.product.id === rel.id);
+                          if (!existing) return prev;
+                          const nextCart =
+                            existing.quantity === 1
+                              ? prev.filter(i => i.product.id !== rel.id)
+                              : prev.map(i =>
+                                  i.product.id === rel.id ? { ...i, quantity: i.quantity - 1 } : i
+                                );
+                          persistCartNow(nextCart);
+                          return nextCart;
+                        })
+                      }
+                      onShare={async e => {
+                        e.stopPropagation();
+                        const baseUrl = getAppUrl();
+                        const urlRef = new URLSearchParams(location.search).get('ref');
+                        const effectiveRef = shareAffiliateCode || urlRef;
+                        const refParam = effectiveRef
+                          ? `?ref=${effectiveRef}`
+                          : (location.search || '');
+                        const longRelProductUrl = slug ? `${baseUrl}/${slug}/p/${rel.id}${refParam}` : '';
+                        const relStoreUrl = slug ? `${baseUrl}/${slug}${refParam}` : '';
+                        const relProductUrl =
+                          slug && catalog.id && shareTemplateUsesProductUrl(catalog.share_template)
+                            ? await getOrCreateShortLink({
+                                baseUrl,
+                                catalogId: catalog.id,
+                                productId: rel.id,
+                                referralCode: effectiveRef,
+                                fallbackUrl: longRelProductUrl,
+                              })
+                            : longRelProductUrl;
+                        const text = formatProductShareText({
+                          shareTemplate: catalog.share_template,
+                          productName: rel.name,
+                          productDescription: rel.description,
+                          priceText: getPriceText(rel, pricingCtx),
+                          currencyText: '',
+                          catalogName: catalog.name,
+                          contactNumber: vendorPhone,
+                          productUrl: relProductUrl,
+                          storeUrl: relStoreUrl,
+                        });
+                        await shareContent({
+                          title: rel.name,
+                          text,
+                          imageUrl: rel.imagen_url || undefined,
+                        });
+                      }}
+                    />
+                    {shouldInsertInFeedAd && (
+                      <AdInFeedCard
+                        ad={inFeedAds[0]}
+                        placement="product"
+                        variant="grid"
+                      />
+                    )}
+                  </React.Fragment>
                 );
               })}
             </div>
           </section>
-        )}
+        ) : canShowAds && inFeedAds.length > 0 ? (
+          <section className="mt-10 pt-6 border-t border-border/60">
+            <h2 className="font-display text-base font-semibold text-primary mb-4">
+              Recomendado para ti
+            </h2>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+              {inFeedAds.slice(0, 2).map((ad) => (
+                <AdInFeedCard
+                  key={ad.id}
+                  ad={ad}
+                  placement="product"
+                  variant="grid"
+                />
+              ))}
+            </div>
+          </section>
+        ) : null}
       </main>
 
       {/* Barra inferior de compra (móvil) */}
@@ -1438,6 +1535,41 @@ export const PublicProductPage: React.FC = () => {
           onClose={() => setIsEditModalOpen(false)}
           onSaved={handleProductUpdated}
         />
+      )}
+
+      {isGeneralAdmin && catalog && product && (
+        <QuickPromoteProductsModal
+          isOpen={isAdPromoteOpen}
+          products={[
+            {
+              id: product.id,
+              name: product.name,
+              description: product.description,
+              price: product.price,
+              currency: product.currency,
+              imagen_url: product.imagen_url,
+              catalog_id: catalog.id,
+              catalog_name: catalog.name,
+              catalog_slug: catalog.slug || slug || catalog.id,
+              is_public: catalog.is_public,
+            } satisfies PromoteProductCandidate,
+          ]}
+          alreadyPromotedIds={promotedProductIds}
+          onClose={() => setIsAdPromoteOpen(false)}
+          onCreated={(created) => {
+            setPromotedProductIds((prev) => {
+              const next = new Set(prev);
+              for (const ad of created) {
+                if (ad.target_product_id) next.add(ad.target_product_id);
+              }
+              return next;
+            });
+          }}
+        />
+      )}
+
+      {canShowAds && modalAd && (
+        <AdModalPopup ad={modalAd} placement="product" />
       )}
     </div>
   );

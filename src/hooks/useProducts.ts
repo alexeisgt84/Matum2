@@ -14,6 +14,7 @@ import {
 } from '../lib/offlineCache';
 import { matchesSearchTerms, buildSupabaseSearchFilter } from '../lib/searchTerms';
 import { normalizeProductBadges } from '../constants/productBadges';
+import { isTransientAuthError } from '../lib/authHelpers';
 
 function filterAndSortCachedProducts(
   allProducts: Product[],
@@ -238,6 +239,7 @@ export const useProducts = (
     if (typeof supabase.auth?.getSession !== 'function') return;
     const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
     let session = sessionData?.session ?? null;
+    let refreshError: unknown = null;
 
     const expiresSoon =
       typeof session?.expires_at === 'number' &&
@@ -246,10 +248,14 @@ export const useProducts = (
     if ((!session?.access_token || expiresSoon || sessionError) && typeof supabase.auth?.refreshSession === 'function') {
       const refreshed = await supabase.auth.refreshSession();
       session = refreshed?.data?.session ?? null;
+      refreshError = refreshed?.error ?? null;
     }
 
     if (!session?.access_token) {
-      await useAuthStore.getState().logout();
+      if (isTransientAuthError(refreshError) || isTransientAuthError(sessionError)) {
+        throw new Error('No se pudo verificar tu sesión por un problema temporal de conexión. Inténtalo de nuevo.');
+      }
+      await useAuthStore.getState().logout('local');
       throw new Error('Tu sesión ha expirado. Por favor, inicia sesión nuevamente.');
     }
   };
@@ -293,8 +299,10 @@ export const useProducts = (
                 upsert: true,
               });
             uploadError = retryRes.error;
+          } else if (isTransientAuthError(refreshed?.error)) {
+            throw new Error('No se pudo renovar tu sesión por un problema temporal de conexión. Inténtalo de nuevo.');
           } else {
-            await useAuthStore.getState().logout();
+            await useAuthStore.getState().logout('local');
             throw new Error('Tu sesión ha expirado. Por favor, inicia sesión nuevamente.');
           }
         }

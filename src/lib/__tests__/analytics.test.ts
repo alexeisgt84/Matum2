@@ -1,6 +1,7 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   buildTrafficTimeSeries,
+  fetchViewsAnalytics,
   getCountryFlag,
   getCountryName,
   getOrCreateVisitorId,
@@ -243,5 +244,128 @@ describe('geo helpers', () => {
     expect(getCountryName('NL')).toBe('Países Bajos');
     expect(getCountryName('XX')).toBe('No especificado (Histórico)');
     expect(getCountryName(null)).toBe('No especificado (Histórico)');
+  });
+});
+
+describe('fetchViewsAnalytics', () => {
+  afterEach(() => {
+    (supabase.from as unknown as ReturnType<typeof vi.fn>).mockReturnValue((supabase as any)._queryBuilder);
+  });
+
+  const setupTableMocks = (options: {
+    usersData: Array<{
+      id: string;
+      phone: string;
+      full_name: string;
+      plan: string;
+      role: string;
+      referral_code?: string | null;
+      created_at?: string;
+    }>;
+    usersCount: number | null;
+    newUsersCount?: number | null;
+  }) => {
+    const catalogsRes = { data: [], error: null };
+    const productsRes = { data: [], error: null };
+    const eventsRes = { data: [], error: null };
+
+    (supabase.from as unknown as ReturnType<typeof vi.fn>).mockImplementation((table: string) => {
+      if (table === 'catalogs') {
+        return {
+          select: vi.fn().mockReturnValue({
+            order: vi.fn().mockResolvedValue(catalogsRes),
+          }),
+        };
+      }
+      if (table === 'products') {
+        return {
+          select: vi.fn().mockReturnValue({
+            order: vi.fn().mockResolvedValue(productsRes),
+          }),
+        };
+      }
+      if (table === 'users') {
+        return {
+          select: vi.fn((_cols?: string, opts?: { count?: string; head?: boolean }) => {
+            if (opts?.head) {
+              return {
+                gte: vi.fn().mockResolvedValue({
+                  count: options.newUsersCount ?? 0,
+                  error: null,
+                }),
+              };
+            }
+            const response = {
+              data: options.usersData,
+              count: options.usersCount,
+              error: null,
+            };
+            return {
+              gte: vi.fn().mockResolvedValue(response),
+              then: (onFulfilled: any, onRejected: any) =>
+                Promise.resolve(response).then(onFulfilled, onRejected),
+            };
+          }),
+        };
+      }
+      if (table === 'analytics_views') {
+        const rangeResult = {
+          gte: vi.fn().mockResolvedValue(eventsRes),
+          then: (onFulfilled: any, onRejected: any) =>
+            Promise.resolve(eventsRes).then(onFulfilled, onRejected),
+        };
+        return {
+          select: vi.fn().mockReturnValue({
+            order: vi.fn().mockReturnValue({
+              range: vi.fn().mockReturnValue(rangeResult),
+            }),
+          }),
+        };
+      }
+      return (supabase as any)._queryBuilder;
+    });
+  };
+
+  it('uses exact user count from Supabase for registeredUsersCount and falls back to users.length when count is null', async () => {
+    setupTableMocks({
+      usersData: [
+        { id: 'u1', phone: '5551', full_name: 'Ana', plan: 'free', role: 'user' },
+        { id: 'u2', phone: '5552', full_name: 'Luis', plan: 'pro', role: 'user' },
+      ],
+      usersCount: 1250,
+    });
+
+    const resWithCount = await fetchViewsAnalytics('all');
+    expect(resWithCount.summary.registeredUsersCount).toBe(1250);
+    expect(resWithCount.summary.activeUsersCount).toBe(1250);
+    expect(resWithCount.summary.newUsersInPeriodCount).toBe(1250);
+
+    setupTableMocks({
+      usersData: [
+        { id: 'u1', phone: '5551', full_name: 'Ana', plan: 'free', role: 'user' },
+        { id: 'u2', phone: '5552', full_name: 'Luis', plan: 'pro', role: 'user' },
+      ],
+      usersCount: null,
+    });
+
+    const resFallback = await fetchViewsAnalytics('all');
+    expect(resFallback.summary.registeredUsersCount).toBe(2);
+    expect(resFallback.summary.activeUsersCount).toBe(2);
+    expect(resFallback.summary.newUsersInPeriodCount).toBe(2);
+  });
+
+  it('uses period-filtered user count for newUsersInPeriodCount when dateRange is 7d', async () => {
+    setupTableMocks({
+      usersData: [
+        { id: 'u1', phone: '5551', full_name: 'Ana', plan: 'free', role: 'user' },
+        { id: 'u2', phone: '5552', full_name: 'Luis', plan: 'pro', role: 'user' },
+      ],
+      usersCount: 420,
+      newUsersCount: 18,
+    });
+
+    const res = await fetchViewsAnalytics('7d');
+    expect(res.summary.registeredUsersCount).toBe(420);
+    expect(res.summary.newUsersInPeriodCount).toBe(18);
   });
 });

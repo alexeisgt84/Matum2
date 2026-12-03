@@ -2,8 +2,8 @@ import { create } from 'zustand';
 import { toast } from 'react-hot-toast';
 import { supabase } from '../lib/supabase';
 import type { AuthUser, LoginForm, RegisterForm } from '../types/auth';
-import { phoneToEmail } from '../lib/authHelpers';
-import { isOffline, isNetworkError, cacheImageUrls } from '../lib/offlineCache';
+import { phoneToEmail, isTransientAuthError } from '../lib/authHelpers';
+import { isOffline, cacheImageUrls } from '../lib/offlineCache';
 
 const CACHED_USER_KEY = 'matum_cached_user';
 let isExplicitLogout = false;
@@ -109,7 +109,7 @@ interface AuthState {
   error: string | null;
   login: (data: LoginForm) => Promise<void>;
   register: (data: RegisterForm) => Promise<void>;
-  logout: () => Promise<void>;
+  logout: (scope?: 'local' | 'others' | 'global') => Promise<void>;
   loadUser: () => Promise<void>;
   refreshSessionIfNeeded: () => Promise<void>;
   updatePassword: (newPassword: string) => Promise<void>;
@@ -224,17 +224,23 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
-  logout: async () => {
-    isExplicitLogout = true;
-    saveCachedUser(null);
+  logout: async (scope) => {
+    const resolvedScope: 'local' | 'others' | 'global' =
+      scope === 'global' || scope === 'others' || scope === 'local' ? scope : 'local';
+    isExplicitLogout = resolvedScope !== 'others';
+    if (resolvedScope !== 'others') {
+      saveCachedUser(null);
+    }
     try {
-      await supabase.auth.signOut();
+      await supabase.auth.signOut({ scope: resolvedScope });
     } catch {
       // ignore signOut network errors
     } finally {
       isExplicitLogout = false;
     }
-    set({ user: null, loading: false, isInitialized: true });
+    if (resolvedScope !== 'others') {
+      set({ user: null, loading: false, isInitialized: true });
+    }
   },
 
   loadUser: async () => {
@@ -283,8 +289,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         } = sessionResult;
 
         if (error) {
-          if (cachedUser && (isOffline() || isNetworkError(error))) {
-            // Mantener la sesión local solo si el fallo se debe a falta de red o modo offline
+          if (cachedUser && (isOffline() || isTransientAuthError(error))) {
+            // Mantener la sesión local si el fallo es transitorio (red, rate limit, timeout o 5xx)
             const latestUser = get().user;
             set({
               user: isSameAuthUser(latestUser, cachedUser) ? latestUser : cachedUser,
@@ -394,7 +400,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       const { data: { session }, error } = await supabase.auth.getSession();
       if (error) {
-        if (isNetworkError(error)) return;
+        if (isTransientAuthError(error)) return;
         notifySessionExpired();
         saveCachedUser(null);
         set({ user: null, loading: false, isInitialized: true });
@@ -405,7 +411,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         if (typeof supabase.auth.refreshSession === 'function') {
           const { data: refreshed, error: refreshErr } = await supabase.auth.refreshSession();
           if (refreshed?.session) return;
-          if (refreshErr && isNetworkError(refreshErr)) return;
+          if (refreshErr && isTransientAuthError(refreshErr)) return;
         }
         notifySessionExpired();
         saveCachedUser(null);
@@ -414,12 +420,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       }
 
       const expiresAtMs = typeof session.expires_at === 'number' ? session.expires_at * 1000 : 0;
-      const shouldRefresh = expiresAtMs > 0 && expiresAtMs - now < 10 * 60_000;
+      const shouldRefresh = expiresAtMs > 0 && expiresAtMs - now < 5 * 60_000;
       if (shouldRefresh && typeof supabase.auth.refreshSession === 'function') {
-        await supabase.auth.refreshSession();
+        const { error: proactiveErr } = await supabase.auth.refreshSession();
+        if (proactiveErr && !isTransientAuthError(proactiveErr)) {
+          console.warn('[AuthStore] Error al refrescar sesión proactivamente:', proactiveErr);
+        }
       }
     } catch (err) {
-      if (!isNetworkError(err)) {
+      if (!isTransientAuthError(err)) {
         console.warn('[AuthStore] Error al verificar sesión activa:', err);
       }
     }

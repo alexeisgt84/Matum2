@@ -168,7 +168,7 @@ export const ViewsAnalyticsPage: React.FC = () => {
     <div className="p-4 max-w-4xl mx-auto pb-28 space-y-6 animate-in fade-in duration-500">
       <PageHeader
         title="Métricas de Vistas"
-        subtitle="Tiendas, productos y referidos"
+        subtitle="Tiendas, productos, usuarios y referidos"
         onBack={() => navigate('/admin')}
         rightAction={
           <Button
@@ -216,7 +216,7 @@ export const ViewsAnalyticsPage: React.FC = () => {
       </div>
 
       {/* Tarjetas de Resumen Global */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
         {/* Total Vistas a Tiendas */}
         <div className="card p-4 relative overflow-hidden flex flex-col justify-between">
           <div className="flex items-center justify-between">
@@ -289,8 +289,34 @@ export const ViewsAnalyticsPage: React.FC = () => {
           </div>
         </div>
 
+        {/* Usuarios Registrados */}
+        <div className="card p-4 relative overflow-hidden flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-bold text-secondary uppercase tracking-wider">
+              Usuarios Registrados
+            </span>
+            <div className="p-2 rounded-xl bg-cyan-500/10 text-cyan-600 dark:text-cyan-400">
+              <Users size={18} />
+            </div>
+          </div>
+          <div className="mt-3">
+            <div className="text-2xl font-black text-primary">
+              {loading ? (
+                <div className="h-7 w-16 bg-surface-hover animate-pulse rounded" />
+              ) : (
+                (data?.summary.registeredUsersCount ?? data?.summary.activeUsersCount ?? 0).toLocaleString()
+              )}
+            </div>
+            <p className="text-[11px] text-secondary mt-0.5">
+              {dateRange === 'all'
+                ? 'Total en la plataforma'
+                : `+${(data?.summary.newUsersInPeriodCount ?? 0).toLocaleString()} en este período`}
+            </p>
+          </div>
+        </div>
+
         {/* Total Vistas Combinadas */}
-        <div className="card p-4 relative overflow-hidden flex flex-col justify-between bg-gradient-to-br from-accent/5 via-surface to-accent/10 border-accent/20">
+        <div className="card p-4 relative overflow-hidden flex flex-col justify-between col-span-2 lg:col-span-1 bg-gradient-to-br from-accent/5 via-surface to-accent/10 border-accent/20">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold text-accent uppercase tracking-wider">
               Total Tráfico
@@ -352,7 +378,7 @@ export const ViewsAnalyticsPage: React.FC = () => {
             <Users size={16} />
             <span>Por Usuarios</span>
             <span className="ml-1 px-1.5 py-0.5 text-[10px] rounded-full bg-surface-hover text-secondary">
-              {data?.byUser.length || 0}
+              {data?.summary.registeredUsersCount ?? data?.byUser.length ?? 0}
             </span>
           </button>
 
