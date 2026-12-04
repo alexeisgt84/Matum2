@@ -11,6 +11,8 @@ export interface Product {
   is_featured?: boolean;
   badges?: string[] | null;
   new_badge_assigned_at?: string | null;
+  price_drop_percent?: number | null;
+  price_drop_expires_at?: string | null;
   is_out_of_stock: boolean;
   stock_status: 'available' | 'out_of_stock';
   created_at: string;
@@ -44,6 +46,7 @@ export interface ProductForm {
   is_active?: boolean;
   is_featured?: boolean;
   badges?: string[];
+  clear_price_drop?: boolean;
   commission_amount?: number | string;
   commission_currency?: 'CUP' | 'USD';
   delivery_cost?: number | string;

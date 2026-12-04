@@ -450,7 +450,7 @@ export const PublicProductPage: React.FC = () => {
           supabase
             .from('products')
             .select(
-              'id, catalog_id, name, description, price, currency, price_cup, price_usd, imagen_url, is_out_of_stock, stock_status, category_id, commission_amount, commission_currency, delivery_cost, delivery_currency, delivery_time_value, delivery_time_unit, warranty, is_active, contact_phone, sender_name, is_featured, badges, new_badge_assigned_at, created_at, details_and_dimensions, care_and_maintenance'
+              'id, catalog_id, name, description, price, currency, price_cup, price_usd, imagen_url, is_out_of_stock, stock_status, category_id, commission_amount, commission_currency, delivery_cost, delivery_currency, delivery_time_value, delivery_time_unit, warranty, is_active, contact_phone, sender_name, is_featured, badges, new_badge_assigned_at, price_drop_percent, price_drop_expires_at, created_at, details_and_dimensions, care_and_maintenance'
             )
             .eq('id', productId)
             .eq('catalog_id', catData.id)
@@ -458,7 +458,7 @@ export const PublicProductPage: React.FC = () => {
           supabase
             .from('products')
             .select(
-              'id, catalog_id, name, description, price, currency, price_cup, price_usd, imagen_url, is_out_of_stock, stock_status, category_id, commission_amount, commission_currency, delivery_cost, delivery_currency, delivery_time_value, delivery_time_unit, warranty, is_active, position, contact_phone, sender_name, is_featured, badges, new_badge_assigned_at, created_at, details_and_dimensions, care_and_maintenance'
+              'id, catalog_id, name, description, price, currency, price_cup, price_usd, imagen_url, is_out_of_stock, stock_status, category_id, commission_amount, commission_currency, delivery_cost, delivery_currency, delivery_time_value, delivery_time_unit, warranty, is_active, position, contact_phone, sender_name, is_featured, badges, new_badge_assigned_at, price_drop_percent, price_drop_expires_at, created_at, details_and_dimensions, care_and_maintenance'
             )
             .eq('catalog_id', catData.id)
             .eq('is_active', true)
@@ -486,9 +486,12 @@ export const PublicProductPage: React.FC = () => {
         const availableRelated = (relatedResult.data || [])
           .filter(p => !p.is_out_of_stock && p.stock_status !== 'out_of_stock')
           .sort((a, b) => {
+            const featDiff = Number(Boolean(b.is_featured)) - Number(Boolean(a.is_featured));
+            if (featDiff !== 0) return featDiff;
             const sameCatA = a.category_id && a.category_id === currentProd.category_id ? 0 : 1;
             const sameCatB = b.category_id && b.category_id === currentProd.category_id ? 0 : 1;
-            return sameCatA - sameCatB;
+            if (sameCatA !== sameCatB) return sameCatA - sameCatB;
+            return (a.position ?? 0) - (b.position ?? 0);
           })
           .slice(0, 4);
 

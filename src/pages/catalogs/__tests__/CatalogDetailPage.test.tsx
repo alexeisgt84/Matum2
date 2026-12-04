@@ -402,6 +402,37 @@ describe('CatalogDetailPage - organización por categoría', () => {
     expect(mockUpdateCategoriesOrder).toHaveBeenCalledTimes(1);
     expect(mockUpdateCategoriesOrder.mock.calls[0][0].map((c: any) => c.id)).toEqual([2, 1]);
   });
+
+  it('muestra por defecto primero los destacados y luego por categoría, y en vista agrupada ubica Destacados al principio', async () => {
+    const prevFeatured = sampleProducts[0].is_featured;
+    sampleProducts[0].is_featured = true; // Café Espresso está en Bebidas (display_order: 1), Empanada en Comida (display_order: 0)
+
+    try {
+      renderPage();
+
+      await screen.findByText('Empanada');
+
+      // Vista plana por defecto: Café Espresso (destacado) -> Empanada (Comida, display_order 0) -> Servilletas (sin categoría)
+      const flatHeadings = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+      expect(flatHeadings).toEqual(['Café Espresso', 'Empanada', 'Servilletas']);
+
+      // Al activar agrupación por categoría, aparece sección Destacados al principio antes de Comida y Bebidas
+      fireEvent.click(screen.getByRole('button', { name: /Organizar productos por categoría/i }));
+
+      const groupedHeadings = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+      expect(groupedHeadings).toEqual([
+        'Destacados',
+        'Café Espresso',
+        'Comida',
+        'Empanada',
+        'Bebidas',
+        'Sin categoría',
+        'Servilletas',
+      ]);
+    } finally {
+      sampleProducts[0].is_featured = prevFeatured;
+    }
+  });
 });
 
 describe('CatalogDetailPage - compartir selección múltiple', () => {

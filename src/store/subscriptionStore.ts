@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { supabase } from '../lib/supabase';
+import { validateImageFile, extractReceiptStoragePath } from '../lib/fileValidation';
 import type { UserSubscription, PaymentTransaction } from '../types/subscription';
 
 interface SubscriptionState {
@@ -27,6 +28,33 @@ interface SubscriptionState {
   fetchPendingTransactions: () => Promise<void>;
   approveTransaction: (transactionId: string, adminId: string) => Promise<void>;
   rejectTransaction: (transactionId: string, adminId: string, reason: string) => Promise<void>;
+}
+
+async function resolveReceiptSignedUrls(
+  items: PaymentTransaction[]
+): Promise<PaymentTransaction[]> {
+  if (!items || items.length === 0) return items;
+  const storageBucket = supabase.storage?.from('receipts') as any;
+  if (!storageBucket || typeof storageBucket.createSignedUrl !== 'function') {
+    return items;
+  }
+
+  return Promise.all(
+    items.map(async (item) => {
+      if (!item.receipt_url) return item;
+      const path = extractReceiptStoragePath(item.receipt_url);
+      if (!path) return item;
+      try {
+        const { data, error } = await storageBucket.createSignedUrl(path, 3600);
+        if (!error && data?.signedUrl) {
+          return { ...item, receipt_url: data.signedUrl };
+        }
+      } catch {
+        // Fallback al valor original si no se pudo firmar
+      }
+      return item;
+    })
+  );
 }
 
 export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
@@ -62,7 +90,8 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
         .order('created_at', { ascending: false });
 
       if (error) throw error;
-      set({ transactions: data || [], loading: false });
+      const resolved = await resolveReceiptSignedUrls(data || []);
+      set({ transactions: resolved, loading: false });
     } catch (err: any) {
       set({ error: err.message, loading: false });
     }
@@ -71,22 +100,23 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
   createTransaction: async (userId, data, receiptFile) => {
     set({ loading: true, error: null });
     try {
-      // 1. Cargar el comprobante a Supabase Storage
-      const fileExt = receiptFile.name.split('.').pop();
-      const fileName = `receipts/${userId}/${Date.now()}_receipt.${fileExt}`;
-      
+      // 1. Validar imagen del comprobante (tamaño, MIME y firma real)
+      const validation = await validateImageFile(receiptFile);
+      if (!validation.valid) {
+        throw new Error(validation.error || 'Comprobante de pago inválido.');
+      }
+
+      // 2. Cargar el comprobante al bucket privado de Supabase Storage
+      const fileName = `receipts/${userId}/${Date.now()}_receipt.${validation.ext}`;
+
       const { error: uploadError } = await supabase.storage
         .from('receipts')
         .upload(fileName, receiptFile);
 
       if (uploadError) throw uploadError;
 
-      // 2. Obtener URL pública
-      const { data: urlData } = supabase.storage
-        .from('receipts')
-        .getPublicUrl(fileName);
-
-      const receiptUrl = urlData.publicUrl;
+      // Guardar ruta interna de Storage (se resuelve con Signed URL al consultar)
+      const receiptPath = fileName;
 
       // 3. Crear la transacción en la base de datos
       const { error: insertError } = await supabase
@@ -99,7 +129,7 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
           currency: data.currency,
           payment_method: data.payment_method,
           transaction_reference: data.transaction_reference || null,
-          receipt_url: receiptUrl,
+          receipt_url: receiptPath,
           status: 'pending'
         }]);
 
@@ -125,7 +155,8 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
         .order('created_at', { ascending: true });
 
       if (error) throw error;
-      set({ pendingTransactions: data || [], loading: false });
+      const resolved = await resolveReceiptSignedUrls(data || []);
+      set({ pendingTransactions: resolved, loading: false });
     } catch (err: any) {
       set({ error: err.message, loading: false });
     }

@@ -15,6 +15,10 @@ vi.mock('../../lib/supabase', () => {
     from: vi.fn().mockReturnValue({
       upload: vi.fn().mockResolvedValue({ error: null }),
       getPublicUrl: vi.fn().mockReturnValue({ data: { publicUrl: 'https://example.com/receipt.jpg' } }),
+      createSignedUrl: vi.fn().mockResolvedValue({
+        data: { signedUrl: 'https://example.supabase.co/storage/v1/object/sign/receipts/signed.jpg?token=abc' },
+        error: null,
+      }),
     }),
   };
 
@@ -64,10 +68,10 @@ describe('subscriptionStore', () => {
     expect(state.loading).toBe(false);
   });
 
-  it('debe obtener el historial de transacciones del usuario', async () => {
+  it('debe obtener el historial de transacciones y resolver Signed URLs de comprobantes privados', async () => {
     const mockTransactions = [
-      { id: 'tx-1', amount: 5000, currency: 'CUP', status: 'approved' },
-      { id: 'tx-2', amount: 5000, currency: 'CUP', status: 'pending' },
+      { id: 'tx-1', amount: 5000, currency: 'CUP', status: 'approved', receipt_url: 'receipts/user-123/r1.jpg' },
+      { id: 'tx-2', amount: 5000, currency: 'CUP', status: 'pending', receipt_url: null },
     ];
 
     const mockSelect = vi.fn().mockReturnValue({
@@ -80,14 +84,35 @@ describe('subscriptionStore', () => {
     await useSubscriptionStore.getState().fetchTransactions('user-123');
 
     const state = useSubscriptionStore.getState();
-    expect(state.transactions).toEqual(mockTransactions);
+    expect(state.transactions[0].receipt_url).toContain('object/sign/receipts/signed.jpg');
+    expect(state.transactions[1].receipt_url).toBeNull();
     expect(state.loading).toBe(false);
+  });
+
+  it('debe rechazar comprobantes con extensión o contenido falso antes de subirlos a Storage', async () => {
+    const fakeJpg = new File([new TextEncoder().encode('<html>evil</html>')], 'fake.jpg', {
+      type: 'image/jpeg',
+    });
+
+    await expect(
+      useSubscriptionStore.getState().createTransaction(
+        'user-123',
+        {
+          plan_id: 'basic',
+          billing_cycle: 'monthly',
+          amount: 500,
+          currency: 'CUP',
+          payment_method: 'transferencia_cup',
+        },
+        fakeJpg
+      )
+    ).rejects.toThrow(/imagen válida/i);
   });
 
   it('debe aprobar una transacción mediante RPC', async () => {
     (supabase.rpc as any).mockResolvedValueOnce({ data: true, error: null });
 
-    const fetchPendingSpy = vi.spyOn(useSubscriptionStore.getState(), 'fetchPendingTransactions')
+    vi.spyOn(useSubscriptionStore.getState(), 'fetchPendingTransactions')
       .mockResolvedValueOnce();
 
     await useSubscriptionStore.getState().approveTransaction('tx-100', 'admin-1');

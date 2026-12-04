@@ -5,6 +5,7 @@ import { toast } from 'react-hot-toast';
 import { getAppBaseUrl } from '../lib/urlHelper';
 import { shareTemplateUsesProductUrl } from '../lib/shareTemplate';
 import { getOrCreateShortLink } from '../lib/shortLinks';
+import { sortProductsFeaturedThenCategory } from '../lib/productCategories';
 
 const resolveTemplateProductUrl = async (
   template: string | null | undefined,
@@ -24,9 +25,6 @@ const resolveTemplateProductUrl = async (
     fallbackUrl,
   });
 };
-
-const EVOLUTION_URL = import.meta.env.VITE_EVOLUTION_DEFAULT_URL;
-const EVOLUTION_KEY = import.meta.env.VITE_EVOLUTION_API_KEY;
 
 const fetchAppBaseUrl = async (): Promise<string> => {
   try {
@@ -72,23 +70,6 @@ export const useSendingEngine = (catalogId?: string) => {
       });
     } catch (err) {
       console.error('Error recording log:', err);
-    }
-  };
-
-  const dispatchToEvolution = async (endpoint: string, payload: any, instanceName: string) => {
-    try {
-      const response = await fetch(`${EVOLUTION_URL}${endpoint}/${instanceName}`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'apikey': EVOLUTION_KEY
-        },
-        body: JSON.stringify(payload)
-      });
-      return await response.json();
-    } catch (err) {
-      console.error('Error dispatching to Evolution:', err);
-      throw err;
     }
   };
 
@@ -174,14 +155,27 @@ export const useSendingEngine = (catalogId?: string) => {
       const baseUrl = await fetchAppBaseUrl();
       const storeUrl = catalog.slug ? `${baseUrl}/${catalog.slug}` : '';
 
-      // 2. Obtener Productos
-      const { data: products } = await supabase
-        .from('products')
-        .select('*')
-        .eq('catalog_id', catalogId)
-        .eq('is_active', true)
-        .neq('is_out_of_stock', true)
-        .order('position', { ascending: true });
+      // 2. Obtener Productos y Categorías para respetar orden (destacados primero, luego por categoría)
+      const [{ data: rawProducts }, { data: catalogCategories }] = await Promise.all([
+        supabase
+          .from('products')
+          .select('*')
+          .eq('catalog_id', catalogId)
+          .eq('is_active', true)
+          .neq('is_out_of_stock', true)
+          .order('is_featured', { ascending: false })
+          .order('position', { ascending: true }),
+        supabase
+          .from('categories')
+          .select('id, display_order')
+          .eq('catalog_id', catalogId)
+          .eq('is_active', true)
+          .order('display_order', { ascending: true }),
+      ]);
+      const products = sortProductsFeaturedThenCategory(
+        rawProducts || [],
+        catalogCategories || []
+      );
 
       // 3. Obtener Mensajes de Secuencia
       const { data: messages } = await supabase

@@ -29,10 +29,28 @@ if (Test-Path ".env") {
     }
 }
 
-# Configuracion por defecto para la firma
+# Configuracion por defecto para la firma (sin credenciales hardcodeadas)
+if (-not $KEYSTORE_PATH) { $KEYSTORE_PATH = $env:KEYSTORE_PATH }
 if (-not $KEYSTORE_PATH) { $KEYSTORE_PATH = "global-signing-key.jks" }
+if (-not $KEY_ALIAS) { $KEY_ALIAS = $env:KEY_ALIAS }
 if (-not $KEY_ALIAS) { $KEY_ALIAS = "global-alias" }
-if (-not $KEY_PASSWORD) { $KEY_PASSWORD = "gobot2026" }
+if (-not $KEY_PASSWORD) { $KEY_PASSWORD = $env:KEY_PASSWORD }
+
+if (-not $KEY_PASSWORD) {
+    if ([Environment]::UserInteractive) {
+        $securePass = Read-Host -Prompt "Ingresa la contrasena del keystore ($KEYSTORE_PATH)" -AsSecureString
+        $bstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($securePass)
+        try {
+            $KEY_PASSWORD = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
+        } finally {
+            [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+        }
+    }
+    if (-not $KEY_PASSWORD) {
+        Write-Error "Falta KEY_PASSWORD. Configurala como variable de entorno o en .env (sin versionar) antes de firmar el APK."
+        exit 1
+    }
+}
 
 # 1. Compilar el frontend (React + TS)
 Write-Host "[1/4] Compilando frontend (Vite)..." -ForegroundColor Yellow

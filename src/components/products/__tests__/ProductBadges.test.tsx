@@ -222,4 +222,85 @@ describe('ProductBadges components', () => {
     );
     expect(container).toBeEmptyDOMElement();
   });
+
+  it('muestra la etiqueta REBAJA DEL X% cuando está vigente (< 48h) y la oculta al expirar', () => {
+    const futureExpiry = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    const pastExpiry = new Date(Date.now() - 1000).toISOString();
+
+    const { container, rerender } = render(
+      <ProductBadgesOverlay
+        badges={[]}
+        badgeContext={{ price_drop_percent: 25, price_drop_expires_at: futureExpiry }}
+      />
+    );
+    const overlay = within(container).getByTestId('product-badges-overlay');
+    expect(within(overlay).getByText('REBAJA DEL 25%')).toBeInTheDocument();
+
+    const inlineRender = render(
+      <ProductBadgesInline
+        badges={[]}
+        badgeContext={{ price_drop_percent: 25, price_drop_expires_at: futureExpiry }}
+      />
+    );
+    expect(within(inlineRender.container).getByText('REBAJA DEL 25%')).toBeInTheDocument();
+    inlineRender.unmount();
+
+    const storeCardRender = render(
+      <StoreProductCard
+        product={{
+          ...basePublicProduct,
+          price_drop_percent: 25,
+          price_drop_expires_at: futureExpiry,
+        }}
+        quantity={0}
+        price={{ main: '18.75 USD' }}
+        onOpen={vi.fn()}
+        onAdd={vi.fn()}
+        onRemove={vi.fn()}
+        onShare={vi.fn()}
+      />
+    );
+    expect(within(storeCardRender.container).getByText('REBAJA DEL 25%')).toBeInTheDocument();
+    storeCardRender.unmount();
+
+    // Al expirar tras 48h desaparece si no hay etiqueta manual, o vuelve a la manual si existe
+    rerender(
+      <ProductBadgesOverlay
+        badges={[]}
+        badgeContext={{ price_drop_percent: 25, price_drop_expires_at: pastExpiry }}
+      />
+    );
+    expect(within(container).queryByText('REBAJA DEL 25%')).not.toBeInTheDocument();
+
+    rerender(
+      <ProductBadgesOverlay
+        badges={['on_sale']}
+        badgeContext={{ price_drop_percent: 25, price_drop_expires_at: pastExpiry }}
+      />
+    );
+    expect(within(container).getByText('EN OFERTA')).toBeInTheDocument();
+  });
+
+  it('muestra vista previa de REBAJA DEL X% en ProductFormModal al editar y reducir el precio', async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn().mockResolvedValue(true);
+
+    render(
+      <ProductFormModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onSave={onSave}
+        product={{ ...baseAdminProduct, price: 100, badges: [] }}
+      />
+    );
+
+    const previewCard = screen.getByTestId('product-badges-preview-card');
+    expect(within(previewCard).queryByText(/REBAJA DEL/i)).not.toBeInTheDocument();
+
+    const priceInput = screen.getByPlaceholderText('0.00');
+    await user.clear(priceInput);
+    await user.type(priceInput, '80');
+
+    expect(within(previewCard).getByText('REBAJA DEL 20%')).toBeInTheDocument();
+  });
 });

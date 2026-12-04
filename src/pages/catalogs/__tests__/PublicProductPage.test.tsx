@@ -359,4 +359,155 @@ describe('PublicProductPage - enlaces y etiquetas al compartir en APK nativa', (
       p_product_id: 'p2',
     }));
   });
+
+  it('ordena los productos relacionados mostrando primero los destacados y luego los de la misma categoría', async () => {
+    vi.mocked(supabase.from).mockImplementation((table: string) => {
+      if (table === 'system_settings') {
+        return {
+          select: vi.fn().mockResolvedValue({
+            data: [{ key: 'app_url', value: 'nazaar.shop' }],
+            error: null,
+          }),
+        } as any;
+      }
+      if (table === 'catalogs') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: {
+                  id: 'cat-1',
+                  slug: 'mi-tienda',
+                  name: 'Mi Tienda',
+                  user_id: 'owner-1',
+                  is_active: true,
+                  is_public: true,
+                  is_blocked: false,
+                },
+                error: null,
+              }),
+            }),
+          }),
+        } as any;
+      }
+      if (table === 'products') {
+        return {
+          select: vi.fn().mockImplementation((cols: string) => {
+            if (cols.includes('position')) {
+              return {
+                eq: vi.fn().mockReturnValue({
+                  eq: vi.fn().mockReturnValue({
+                    neq: vi.fn().mockReturnValue({
+                      order: vi.fn().mockReturnValue({
+                        order: vi.fn().mockReturnValue({
+                          limit: vi.fn().mockResolvedValue({
+                            data: [
+                              {
+                                id: 'p2',
+                                catalog_id: 'cat-1',
+                                name: 'Relacionado Misma Categoría',
+                                price: 500,
+                                currency: 'CUP',
+                                category_id: 1,
+                                is_featured: false,
+                                position: 0,
+                                is_active: true,
+                                is_out_of_stock: false,
+                                stock_status: 'available',
+                              },
+                              {
+                                id: 'p3',
+                                catalog_id: 'cat-1',
+                                name: 'Relacionado Otra Categoría',
+                                price: 700,
+                                currency: 'CUP',
+                                category_id: 2,
+                                is_featured: false,
+                                position: 1,
+                                is_active: true,
+                                is_out_of_stock: false,
+                                stock_status: 'available',
+                              },
+                              {
+                                id: 'p4',
+                                catalog_id: 'cat-1',
+                                name: 'Relacionado Destacado',
+                                price: 1200,
+                                currency: 'CUP',
+                                category_id: 2,
+                                is_featured: true,
+                                position: 2,
+                                is_active: true,
+                                is_out_of_stock: false,
+                                stock_status: 'available',
+                              },
+                            ],
+                            error: null,
+                          }),
+                        }),
+                      }),
+                    }),
+                  }),
+                }),
+              };
+            }
+            return {
+              eq: vi.fn().mockReturnValue({
+                eq: vi.fn().mockReturnValue({
+                  maybeSingle: vi.fn().mockResolvedValue({
+                    data: {
+                      id: 'p1',
+                      catalog_id: 'cat-1',
+                      name: 'Zapatilla Pro',
+                      price: 2500,
+                      currency: 'CUP',
+                      category_id: 1,
+                      is_active: true,
+                      is_out_of_stock: false,
+                      stock_status: 'available',
+                    },
+                    error: null,
+                  }),
+                }),
+              }),
+            };
+          }),
+        } as any;
+      }
+      if (table === 'users') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: { phone: '5355555555', plan: 'free' },
+                error: null,
+              }),
+            }),
+          }),
+        } as any;
+      }
+      return {} as any;
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/mi-tienda/p/p1']}>
+        <Routes>
+          <Route path="/:slug/p/:productId" element={<PublicProductPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Relacionado Destacado')).toBeInTheDocument();
+    });
+
+    const relatedHeadings = screen
+      .getAllByRole('heading', { level: 3 })
+      .map(h => h.textContent);
+    expect(relatedHeadings).toEqual([
+      'Relacionado Destacado',
+      'Relacionado Misma Categoría',
+      'Relacionado Otra Categoría',
+    ]);
+  });
 });

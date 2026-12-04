@@ -2,6 +2,8 @@
 // Telegram, Facebook, X y Discord cuando se comparte el enlace de una tienda o de un producto.
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SAFE_SLUG_RE = /^[A-Za-z0-9_-]{1,120}$/;
+const SAFE_PRODUCT_ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
 
 const escapeHtml = (value = '') =>
   String(value)
@@ -10,6 +12,38 @@ const escapeHtml = (value = '') =>
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+
+export function resolveSafeBaseUrl(headers = {}) {
+  const rawProto = String(headers['x-forwarded-proto'] || 'https').split(',')[0].trim().toLowerCase();
+  const rawHost = String(headers['x-forwarded-host'] || headers.host || 'nazaar.shop')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+
+  const isLocal = /^localhost(:\d{1,5})?$/.test(rawHost) || /^127\.0\.0\.1(:\d{1,5})?$/.test(rawHost);
+  const isOfficial = rawHost === 'nazaar.shop' || rawHost === 'www.nazaar.shop';
+  const isVercelPreview = /^[a-z0-9-]{1,63}\.vercel\.app$/.test(rawHost);
+
+  if (!isLocal && !isOfficial && !isVercelPreview) {
+    return 'https://nazaar.shop';
+  }
+
+  const proto = isLocal && rawProto === 'http' ? 'http' : 'https';
+  return `${proto}://${rawHost}`;
+}
+
+export function sanitizeImageUrl(rawUrl, fallbackUrl) {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) return fallbackUrl;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+    return fallbackUrl;
+  } catch {
+    return fallbackUrl;
+  }
+}
 
 async function fetchSupabase(supabaseUrl, anonKey, path) {
   const res = await fetch(`${supabaseUrl}/rest/v1/${path}`, {
@@ -26,21 +60,28 @@ async function fetchSupabase(supabaseUrl, anonKey, path) {
 export default async function handler(req, res) {
   const supabaseUrl = process.env.VITE_SUPABASE_URL;
   const anonKey = process.env.VITE_SUPABASE_ANON_KEY;
-  const slug = String(req.query.slug || '').trim();
-  const productId = req.query.productId ? String(req.query.productId).trim() : null;
+  const rawSlug = String(req.query?.slug || '').trim();
+  const rawProductId = req.query?.productId ? String(req.query.productId).trim() : null;
 
-  const proto = req.headers['x-forwarded-proto'] || 'https';
-  const host = req.headers['x-forwarded-host'] || req.headers.host || 'nazaar.shop';
-  const baseUrl = `${proto}://${host}`;
-  const canonicalUrl = productId
-    ? `${baseUrl}/${encodeURIComponent(slug)}/p/${encodeURIComponent(productId)}`
-    : `${baseUrl}/${encodeURIComponent(slug)}`;
+  const isValidSlug = UUID_RE.test(rawSlug) || SAFE_SLUG_RE.test(rawSlug);
+  const isValidProductId = rawProductId === null || UUID_RE.test(rawProductId) || SAFE_PRODUCT_ID_RE.test(rawProductId);
+
+  const slug = isValidSlug ? rawSlug : '';
+  const productId = rawProductId && isValidProductId ? rawProductId : null;
+
+  const baseUrl = resolveSafeBaseUrl(req.headers || {});
+  const canonicalUrl = slug
+    ? productId
+      ? `${baseUrl}/${encodeURIComponent(slug)}/p/${encodeURIComponent(productId)}`
+      : `${baseUrl}/${encodeURIComponent(slug)}`
+    : baseUrl;
 
   let title = 'Tienda en Nazaar';
   let description = 'Explora el catálogo y haz tu pedido directo por WhatsApp.';
-  let image = `${baseUrl}/icon.png`;
+  const defaultImage = `${baseUrl}/icon.png`;
+  let image = defaultImage;
 
-  if (supabaseUrl && anonKey && slug) {
+  if (supabaseUrl && anonKey && slug && isValidProductId) {
     try {
       const catSelect =
         'id,slug,name,slogan,description,logo_url,cover_url,is_active,is_public';
@@ -63,7 +104,7 @@ export default async function handler(req, res) {
           catalog.slogan ||
           catalog.description ||
           `Explora los productos de ${catalog.name} y pide por WhatsApp.`;
-        image = catalog.logo_url || catalog.cover_url || image;
+        image = sanitizeImageUrl(catalog.logo_url || catalog.cover_url, defaultImage);
 
         if (productId) {
           const prodSelect = 'id,name,description,price,currency,imagen_url,is_active';
@@ -84,7 +125,7 @@ export default async function handler(req, res) {
             description =
               product.description ||
               `Disponible en ${catalog.name}. Haz tu pedido por WhatsApp.`;
-            image = product.imagen_url || image;
+            image = sanitizeImageUrl(product.imagen_url, image);
           }
         }
       }
@@ -114,6 +155,8 @@ export default async function handler(req, res) {
 </html>`;
 
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
-  res.status(200).send(html);
+  return res.status(200).send(html);
 }

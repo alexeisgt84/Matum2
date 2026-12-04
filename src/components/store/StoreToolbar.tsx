@@ -25,7 +25,7 @@ interface StoreToolbarProps {
 }
 
 const SORT_OPTIONS: { value: StoreSortBy; label: string }[] = [
-  { value: 'default', label: 'Destacados' },
+  { value: 'default', label: 'Destacados y categoría' },
   { value: 'category', label: 'Por categoría' },
   { value: 'price-asc', label: 'Precio: menor a mayor' },
   { value: 'price-desc', label: 'Precio: mayor a menor' },

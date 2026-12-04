@@ -561,6 +561,7 @@ async function processSyncQueue(): Promise<void> {
           .select('*')
           .eq('catalog_id', catalogId)
           .order('is_out_of_stock', { ascending: true })
+          .order('is_featured', { ascending: false })
           .order('position', { ascending: true }),
         supabase
           .from('categories')

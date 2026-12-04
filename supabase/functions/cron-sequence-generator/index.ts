@@ -183,11 +183,25 @@ Deno.serve(async (req) => {
           if (!alreadySentToday && currentTimeStr >= scheduleTime) {
             logInfo(`[Secuencia] Generando para catálogo ${catalog.name} (Horario ${i+1}: ${scheduleTime}).`);
             
-            // 1. Obtener mensajes y productos
-            const [{ data: messages }, { data: products }] = await Promise.all([
+            // 1. Obtener mensajes, productos y categorías
+            const [{ data: messages }, { data: rawProducts }, { data: catalogCategories }] = await Promise.all([
               supabase.from('whatsapp_messages').select('*').eq('catalog_id', catalog.id).eq('is_sequence', true).order('sequence_order', { ascending: true }),
-              supabase.from('products').select('*').eq('catalog_id', catalog.id).eq('is_active', true).neq('is_out_of_stock', true).order('position', { ascending: true })
+              supabase.from('products').select('*').eq('catalog_id', catalog.id).eq('is_active', true).neq('is_out_of_stock', true).order('is_featured', { ascending: false }).order('position', { ascending: true }),
+              supabase.from('categories').select('id, display_order').eq('catalog_id', catalog.id).eq('is_active', true).order('display_order', { ascending: true }),
             ]);
+
+            const categoryOrderMap = new Map<number, number>();
+            (catalogCategories || []).forEach((c: any, idx: number) => {
+              categoryOrderMap.set(Number(c.id), idx);
+            });
+            const products = [...(rawProducts || [])].sort((a: any, b: any) => {
+              const featDiff = Number(Boolean(b.is_featured)) - Number(Boolean(a.is_featured));
+              if (featDiff !== 0) return featDiff;
+              const orderA = a.category_id != null ? (categoryOrderMap.get(Number(a.category_id)) ?? Number.MAX_SAFE_INTEGER) : Number.MAX_SAFE_INTEGER;
+              const orderB = b.category_id != null ? (categoryOrderMap.get(Number(b.category_id)) ?? Number.MAX_SAFE_INTEGER) : Number.MAX_SAFE_INTEGER;
+              if (orderA !== orderB) return orderA - orderB;
+              return (a.position ?? 0) - (b.position ?? 0);
+            });
 
             if (messages && messages.length > 0) {
               // Actualizar el last_sent_at de este horario específico
@@ -501,8 +515,8 @@ Deno.serve(async (req) => {
     }), { headers: { "Content-Type": "application/json" } });
 
   } catch (error: any) {
-    console.error('Error interno:', error);
-    return new Response(JSON.stringify({ error: error.message }), { 
+    console.error('Error interno en cron-sequence-generator:', error?.message || error);
+    return new Response(JSON.stringify({ error: 'Internal server error' }), { 
       status: 500, 
       headers: { "Content-Type": "application/json" } 
     });

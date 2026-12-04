@@ -204,4 +204,41 @@ describe('api/short.js handler', () => {
     expect(missingRes.statusCode).toBe(302);
     expect(missingRes.headers.location).toBe('/');
   });
+
+  it('neutraliza x-forwarded-host malicioso y URLs javascript: en imágenes OG', async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: vi.fn().mockResolvedValue([
+        {
+          code: 'k7X9m2',
+          catalog_id: 'cat-1',
+          catalog_slug: 'mi-tienda',
+          catalog_name: 'Mi Tienda',
+          catalog_logo_url: 'javascript:alert(1)',
+          catalog_is_active: true,
+          catalog_is_public: true,
+          catalog_is_blocked: false,
+          product_id: null,
+          referral_code: null,
+        },
+      ]),
+    });
+
+    const req = {
+      query: { code: 'k7X9m2' },
+      headers: {
+        'user-agent': 'WhatsApp/2.23.20.0 A',
+        'x-forwarded-host': 'phishing.evil.com',
+        'x-forwarded-proto': 'http',
+      },
+    };
+    const res = createMockRes();
+    await handler(req, res);
+
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.body).toContain('https://nazaar.shop/s/k7X9m2');
+    expect(res.body).toContain('https://nazaar.shop/icon.png');
+    expect(res.body).not.toContain('phishing.evil.com');
+    expect(res.body).not.toContain('javascript:alert');
+  });
 });

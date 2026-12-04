@@ -1,10 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import {
   CATEGORY_NONE_DROPPABLE_ID,
+  FEATURED_DROPPABLE_ID,
   getCategoryDroppableId,
   parseCategoryDroppableId,
   sortCategoriesByOrder,
   sortProductsByCategory,
+  sortProductsFeaturedThenCategory,
   groupProductsByCategory,
   reorderProductsInGroups,
   filterCategoriesByQuery,
@@ -40,6 +42,94 @@ describe('productCategories', () => {
   it('sortProductsByCategory ordena respetando display_order y deja sin categoría o eliminadas al final manteniendo orden relativo', () => {
     const sorted = sortProductsByCategory(products, categories);
     expect(sorted.map((p) => p.id)).toEqual(['p3', 'p4', 'p1', 'p2', 'p5']);
+  });
+
+  it('sortProductsByCategory prioriza productos destacados antes de ordenar por categoría', () => {
+    const withFeatured = [
+      { id: 'p1', name: 'Jugo', category_id: 2, position: 0, is_featured: false },
+      { id: 'p2', name: 'Bolsa Destacada', category_id: null, position: 1, is_featured: true },
+      { id: 'p3', name: 'Camisa', category_id: 1, position: 2, is_featured: false },
+      { id: 'p4', name: 'Bebida Destacada', category_id: 2, position: 3, is_featured: true },
+    ];
+    expect(sortProductsByCategory(withFeatured, categories).map((p) => p.id)).toEqual([
+      'p4',
+      'p2',
+      'p3',
+      'p1',
+    ]);
+  });
+
+  it('sortProductsFeaturedThenCategory ordena siempre destacados primero y luego por display_order de categoría y position', () => {
+    const list = [
+      { id: 'u1', category_id: null, position: 0, is_featured: false, is_out_of_stock: false },
+      { id: 'b1', category_id: 2, position: 0, is_featured: false, is_out_of_stock: false },
+      { id: 'r1', category_id: 1, position: 1, is_featured: false, is_out_of_stock: false },
+      { id: 'r0', category_id: 1, position: 0, is_featured: false, is_out_of_stock: false },
+      { id: 'fd_none', category_id: null, position: 5, is_featured: true, is_out_of_stock: false },
+      { id: 'fd_bebidas', category_id: 2, position: 1, is_featured: true, is_out_of_stock: false },
+      { id: 'fd_ropa', category_id: 1, position: 2, is_featured: true, is_out_of_stock: false },
+      { id: 'agotado_destacado', category_id: 1, position: 0, is_featured: true, is_out_of_stock: true },
+    ];
+
+    expect(sortProductsFeaturedThenCategory(list, categories).map((p) => p.id)).toEqual([
+      'agotado_destacado',
+      'fd_ropa',
+      'fd_bebidas',
+      'fd_none',
+      'r0',
+      'r1',
+      'b1',
+      'u1',
+    ]);
+
+    expect(
+      sortProductsFeaturedThenCategory(list, categories, { outOfStockLast: true }).map((p) => p.id)
+    ).toEqual([
+      'fd_ropa',
+      'fd_bebidas',
+      'fd_none',
+      'r0',
+      'r1',
+      'b1',
+      'u1',
+      'agotado_destacado',
+    ]);
+  });
+
+  it('groupProductsByCategory separa Destacados al inicio con separateFeaturedGroup y reorderProductsInGroups permite mover hacia/desde Destacados', () => {
+    const mixed = [
+      { id: 'p1', name: 'Jugo', category_id: 2, position: 0, is_featured: true },
+      { id: 'p2', name: 'Camisa', category_id: 1, position: 1, is_featured: false },
+      { id: 'p3', name: 'Bolsa', category_id: null, position: 2, is_featured: false },
+    ];
+
+    const groups = groupProductsByCategory(mixed, categories, {
+      includeEmptyCategories: true,
+      separateFeaturedGroup: true,
+      featuredLabel: 'Destacados',
+    });
+
+    expect(groups.map((g) => ({ droppableId: g.droppableId, count: g.items.length }))).toEqual([
+      { droppableId: FEATURED_DROPPABLE_ID, count: 1 },
+      { droppableId: 'category-1', count: 1 },
+      { droppableId: 'category-3', count: 0 },
+      { droppableId: 'category-2', count: 0 },
+      { droppableId: CATEGORY_NONE_DROPPABLE_ID, count: 1 },
+    ]);
+
+    const toFeatured = reorderProductsInGroups(groups, 'category-1', 0, FEATURED_DROPPABLE_ID, 0);
+    expect(toFeatured).not.toBeNull();
+    expect(toFeatured!.movedProduct.is_featured).toBe(true);
+    expect(toFeatured!.movedProduct.category_id).toBe(1);
+    expect(toFeatured!.featuredChanged).toBe(true);
+    expect(toFeatured!.categoryChanged).toBe(false);
+
+    const fromFeatured = reorderProductsInGroups(groups, FEATURED_DROPPABLE_ID, 0, 'category-2', 0);
+    expect(fromFeatured).not.toBeNull();
+    expect(fromFeatured!.movedProduct.is_featured).toBe(false);
+    expect(fromFeatured!.movedProduct.category_id).toBe(2);
+    expect(fromFeatured!.featuredChanged).toBe(true);
+    expect(fromFeatured!.categoryChanged).toBe(true);
   });
 
   it('groupProductsByCategory agrupa con y sin categorías vacías y agrupa sin categoría al final', () => {

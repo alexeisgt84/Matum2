@@ -1,13 +1,11 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
-
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+import { getCorsHeaders, handleCorsPreflight } from "../_shared/cors.ts";
 
 Deno.serve(async (req: Request) => {
-  // Manejo de pre-vuelo CORS
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
+  const preflight = handleCorsPreflight(req, 'POST, OPTIONS');
+  if (preflight) return preflight;
+
+  const corsHeaders = getCorsHeaders(req, 'POST, OPTIONS');
 
   try {
     if (req.method !== 'POST') {
@@ -17,23 +15,33 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const { phone } = await req.json();
+    const body = await req.json();
+    const rawPhone = typeof body?.phone === 'string' ? body.phone.trim() : '';
 
-    if (!phone) {
+    if (!rawPhone) {
       return new Response(JSON.stringify({ error: 'Número de teléfono es requerido' }), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         status: 200
       });
     }
 
-    const cleanPhone = phone.replace(/\D/g, '');
+    const cleanPhone = rawPhone.replace(/\D/g, '');
+    if (cleanPhone.length < 8 || cleanPhone.length > 15) {
+      return new Response(JSON.stringify({ error: 'Formato de teléfono inválido' }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        status: 200
+      });
+    }
 
-    // Inicializar Supabase Client con el Service Role Key del backend (seguro)
     const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 
     if (!supabaseUrl || !supabaseServiceKey) {
-      throw new Error('Faltan variables de entorno de Supabase en el servidor');
+      console.error('Faltan variables de entorno de Supabase en send-verification-otp');
+      return new Response(JSON.stringify({ error: 'Servicio temporalmente no disponible' }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        status: 500
+      });
     }
 
     const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey, {
@@ -43,19 +51,21 @@ Deno.serve(async (req: Request) => {
       },
     });
 
-    // 1. Buscar en la tabla verification_codes el código vigente más reciente
     const { data: vData, error: vError } = await supabaseAdmin
       .from('verification_codes')
       .select('code')
-      .eq('phone', phone)
+      .eq('phone', rawPhone)
       .gt('expires_at', new Date().toISOString())
       .order('expires_at', { ascending: false })
       .limit(1)
       .maybeSingle();
 
     if (vError) {
-      console.error('Error al consultar verification_codes:', vError);
-      throw new Error('Error al validar el código en la base de datos');
+      console.error('Error al consultar verification_codes:', vError.message);
+      return new Response(JSON.stringify({ error: 'No se pudo validar la solicitud de verificación' }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        status: 500
+      });
     }
 
     if (!vData) {
@@ -67,21 +77,23 @@ Deno.serve(async (req: Request) => {
 
     const code = vData.code;
 
-    // 2. Obtener configuración de Evolution API
-    const evolutionUrl = Deno.env.get('VITE_EVOLUTION_DEFAULT_URL') || Deno.env.get('EVOLUTION_DEFAULT_URL') || '';
-    const apiKey = Deno.env.get('VITE_EVOLUTION_API_KEY') || Deno.env.get('EVOLUTION_API_KEY') || '';
-    const instanceName = Deno.env.get('VITE_EVOLUTION_INSTANCE') || Deno.env.get('EVOLUTION_INSTANCE') || 'nazaar_instance';
+    const evolutionUrl = Deno.env.get('EVOLUTION_DEFAULT_URL') || Deno.env.get('VITE_EVOLUTION_DEFAULT_URL') || '';
+    const apiKey = Deno.env.get('EVOLUTION_API_KEY') || Deno.env.get('VITE_EVOLUTION_API_KEY') || '';
+    const instanceName = Deno.env.get('EVOLUTION_INSTANCE') || Deno.env.get('VITE_EVOLUTION_INSTANCE') || 'nazaar_instance';
 
     if (!evolutionUrl || !apiKey) {
-      throw new Error('Falta la configuración de Evolution API en las variables de entorno del servidor');
+      console.error('Falta la configuración de Evolution API en send-verification-otp');
+      return new Response(JSON.stringify({ error: 'Servicio de mensajería no configurado' }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        status: 500
+      });
     }
 
     const cleanUrl = evolutionUrl.endsWith('/') ? evolutionUrl.slice(0, -1) : evolutionUrl;
     const url = `${cleanUrl}/message/sendText/${instanceName}`;
 
-    console.log(`Enviando OTP por WhatsApp a ${cleanPhone} vía ${url}`);
+    console.log(`Enviando OTP por WhatsApp para teléfono terminado en ...${cleanPhone.slice(-4)}`);
 
-    // 3. Enviar el mensaje por Evolution API
     const response = await fetch(url, {
       method: 'POST',
       headers: {
@@ -97,8 +109,7 @@ Deno.serve(async (req: Request) => {
     });
 
     if (!response.ok) {
-      const errorText = await response.text();
-      console.error(`Error en Evolution API (${response.status}):`, errorText);
+      console.error(`Error en Evolution API al enviar OTP (${response.status})`);
       let clientMessage = 'No se pudo enviar el mensaje por WhatsApp.';
       if (response.status === 400 || response.status === 404) {
         clientMessage = 'El número de teléfono no es válido o no está registrado en WhatsApp. Asegúrate de ingresar el código de país (ej. 54 para Argentina, 53 para Cuba) sin símbolos ni espacios.';
@@ -111,18 +122,15 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const result = await response.json();
-
-    return new Response(JSON.stringify({ success: true, message: 'Código enviado por WhatsApp', details: result }), {
+    return new Response(JSON.stringify({ success: true, message: 'Código enviado por WhatsApp' }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       status: 200
     });
-
   } catch (error: any) {
-    console.error('Error en send-verification-otp:', error.message);
-    return new Response(JSON.stringify({ error: error.message }), {
+    console.error('Error en send-verification-otp:', error?.message || error);
+    return new Response(JSON.stringify({ error: 'No se pudo enviar el código de verificación' }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      status: 200
+      status: 500
     });
   }
 });

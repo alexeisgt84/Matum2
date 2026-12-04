@@ -14,6 +14,38 @@ const escapeHtml = (value = '') =>
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 
+function resolveSafeBaseUrl(headers = {}) {
+  const rawProto = String(headers['x-forwarded-proto'] || 'https').split(',')[0].trim().toLowerCase();
+  const rawHost = String(headers['x-forwarded-host'] || headers.host || 'nazaar.shop')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+
+  const isLocal = /^localhost(:\d{1,5})?$/.test(rawHost) || /^127\.0\.0\.1(:\d{1,5})?$/.test(rawHost);
+  const isOfficial = rawHost === 'nazaar.shop' || rawHost === 'www.nazaar.shop';
+  const isVercelPreview = /^[a-z0-9-]{1,63}\.vercel\.app$/.test(rawHost);
+
+  if (!isLocal && !isOfficial && !isVercelPreview) {
+    return 'https://nazaar.shop';
+  }
+
+  const proto = isLocal && rawProto === 'http' ? 'http' : 'https';
+  return `${proto}://${rawHost}`;
+}
+
+function sanitizeImageUrl(rawUrl, fallbackUrl) {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) return fallbackUrl;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+    return fallbackUrl;
+  } catch {
+    return fallbackUrl;
+  }
+}
+
 function renderOgHtml({ title, description, canonicalUrl, image, ogType }) {
   return `<!doctype html>
 <html lang="es">
@@ -69,21 +101,22 @@ export default async function handler(req, res) {
   const userAgent = String(req.headers?.['user-agent'] || '');
   const isBot = isOgQuery || BOT_UA_RE.test(userAgent);
 
-  const proto = req.headers?.['x-forwarded-proto'] || 'https';
-  const host = req.headers?.['x-forwarded-host'] || req.headers?.host || 'nazaar.shop';
-  const baseUrl = `${proto}://${host}`;
+  const baseUrl = resolveSafeBaseUrl(req.headers || {});
   const canonicalUrl = SHORT_CODE_RE.test(code)
     ? `${baseUrl}/s/${encodeURIComponent(code)}`
     : baseUrl;
 
   let title = 'Tienda en Nazaar';
   let description = 'Explora el catálogo y haz tu pedido directo por WhatsApp.';
-  let image = `${baseUrl}/icon.png`;
+  const defaultImage = `${baseUrl}/icon.png`;
+  let image = defaultImage;
   let ogType = 'website';
 
   const sendBotFallback = () => {
     const html = renderOgHtml({ title, description, canonicalUrl, image, ogType });
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader(
       'Cache-Control',
       isOgQuery ? 'public, s-maxage=300, stale-while-revalidate=600' : 'private, no-store'
@@ -93,6 +126,8 @@ export default async function handler(req, res) {
 
   const sendHumanRedirect = (location) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Location', location);
     return res.status(302).end();
   };
@@ -130,7 +165,7 @@ export default async function handler(req, res) {
       row.catalog_slogan ||
       row.catalog_description ||
       `Explora los productos de ${row.catalog_name} y pide por WhatsApp.`;
-    image = row.catalog_logo_url || row.catalog_cover_url || image;
+    image = sanitizeImageUrl(row.catalog_logo_url || row.catalog_cover_url, defaultImage);
 
     if (row.product_id && row.product_is_active) {
       const priceLabel =
@@ -143,7 +178,7 @@ export default async function handler(req, res) {
       description =
         row.product_description ||
         `Disponible en ${row.catalog_name}. Haz tu pedido por WhatsApp.`;
-      image = row.product_imagen_url || image;
+      image = sanitizeImageUrl(row.product_imagen_url, image);
     }
   }
 

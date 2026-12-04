@@ -109,13 +109,35 @@ export const DEFAULT_STORE_COLORS = {
 } as const;
 
 const HEX6 = /^#[0-9A-F]{6}$/i;
+const HEX3 = /^#[0-9A-F]{3}$/i;
+
+/**
+ * Valida y normaliza un color hexadecimal (#RGB o #RRGGBB). Si no es válido, devuelve `fallback`.
+ * Previene inyección CSS o XSS a través de estilos personalizados de catálogos.
+ */
+export const sanitizeHexColor = (
+  value: string | null | undefined,
+  fallback: string
+): string => {
+  if (typeof value !== 'string') return fallback;
+  const trimmed = value.trim();
+  if (HEX6.test(trimmed)) return trimmed.toLowerCase();
+  if (HEX3.test(trimmed)) {
+    const r = trimmed[1];
+    const g = trimmed[2];
+    const b = trimmed[3];
+    return `#${r}${r}${g}${g}${b}${b}`.toLowerCase();
+  }
+  return fallback;
+};
 
 const parseRgb = (hexColor: string | null | undefined): [number, number, number] | null => {
-  if (!hexColor || !HEX6.test(hexColor)) return null;
+  const normalized = sanitizeHexColor(hexColor, '');
+  if (!normalized || !HEX6.test(normalized)) return null;
   return [
-    parseInt(hexColor.slice(1, 3), 16),
-    parseInt(hexColor.slice(3, 5), 16),
-    parseInt(hexColor.slice(5, 7), 16),
+    parseInt(normalized.slice(1, 3), 16),
+    parseInt(normalized.slice(3, 5), 16),
+    parseInt(normalized.slice(5, 7), 16),
   ];
 };
 
@@ -161,9 +183,9 @@ export interface ContrastWarning {
 
 /** Comprueba si el texto y el título cumplen el contraste mínimo WCAG AA (4.5:1 para texto, 3:1 para títulos). */
 export const checkThemeContrast = (theme: ThemeSource): ContrastWarning[] => {
-  const bg = theme.background_color || DEFAULT_STORE_COLORS.background;
-  const text = theme.text_color || getContrastColor(bg);
-  const title = theme.title_color || text;
+  const bg = sanitizeHexColor(theme.background_color, DEFAULT_STORE_COLORS.background);
+  const text = sanitizeHexColor(theme.text_color, getContrastColor(bg));
+  const title = sanitizeHexColor(theme.title_color, text);
   const warnings: ContrastWarning[] = [];
 
   const textRatio = getContrastRatio(text, bg);
@@ -193,11 +215,11 @@ const mix = (color: string, percent: number, base: string) =>
   `color-mix(in srgb, ${color} ${percent}%, ${base})`;
 
 export const computeStoreTheme = (catalog: ThemeSource) => {
-  const accent = catalog.primary_color || DEFAULT_STORE_COLORS.primary;
-  const background = catalog.background_color || DEFAULT_STORE_COLORS.background;
-  const surface = catalog.surface_color || DEFAULT_STORE_COLORS.surface;
-  const textPrimary = catalog.text_color || getContrastColor(background);
-  const titleColor = catalog.title_color || textPrimary;
+  const accent = sanitizeHexColor(catalog.primary_color, DEFAULT_STORE_COLORS.primary);
+  const background = sanitizeHexColor(catalog.background_color, DEFAULT_STORE_COLORS.background);
+  const surface = sanitizeHexColor(catalog.surface_color, DEFAULT_STORE_COLORS.surface);
+  const textPrimary = sanitizeHexColor(catalog.text_color, getContrastColor(background));
+  const titleColor = sanitizeHexColor(catalog.title_color, textPrimary);
 
   return {
     '--background': background,
@@ -248,7 +270,7 @@ export const useStoreTheme = (
     document.getElementById(styleId)?.remove();
     const styleEl = document.createElement('style');
     styleEl.id = styleId;
-    styleEl.innerHTML = `:root {\n${css}\nfont-family: 'Inter', system-ui, sans-serif !important;\n}`;
+    styleEl.textContent = `:root {\n${css}\nfont-family: 'Inter', system-ui, sans-serif !important;\n}`;
     document.head.appendChild(styleEl);
 
     return () => {

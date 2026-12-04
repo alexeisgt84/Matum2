@@ -104,9 +104,10 @@ import { fetchPromotedProductIdsForCatalog } from '../../lib/ads';
 import type { PromoteProductCandidate } from '../../types/ad';
 import type { SequenceSchedule } from '../../types/catalog';
 import {
+  FEATURED_DROPPABLE_ID,
   groupProductsByCategory,
   sortCategoriesByOrder,
-  sortProductsByCategory,
+  sortProductsFeaturedThenCategory,
   reorderProductsInGroups,
   filterCategoriesByQuery,
   normalizeCategorySearchText,
@@ -228,7 +229,8 @@ export const CatalogDetailPage = () => {
   // Hook de Categorías
   const { categories, getCategories, updateCategoriesOrder } = useCategories(catalogId);
 
-  const shouldLoadAllProducts = groupByCategory || sortField === 'category';
+  const shouldLoadAllProducts =
+    groupByCategory || sortField === 'category' || sortField === 'position';
 
   // Hooks de Producto
   const { products, loading: prodLoading, hasMore, loadMore, getProducts, saveProduct, deleteProduct, deleteProducts, updateProductsOrder, toggleProductFeatured, updateProductBadges, updateProductsCategory } = useProducts(catalogId, debouncedSearch, sortField, sortOrder, selectedCategoryId, { loadAll: shouldLoadAllProducts });
@@ -517,17 +519,28 @@ export const CatalogDetailPage = () => {
     (sortField === 'position' || sortField === 'category') && !debouncedSearch.trim();
 
   const orderedFlatProducts = useMemo(
-    () => (sortField === 'category' ? sortProductsByCategory(products, sortedCategories) : products),
+    () =>
+      sortField === 'position' || sortField === 'category'
+        ? sortProductsFeaturedThenCategory(products, sortedCategories, { outOfStockLast: true })
+        : products,
     [products, sortedCategories, sortField]
   );
 
   const groupedProducts = useMemo(
     () =>
       isCategoryGroupedView
-        ? groupProductsByCategory(products, sortedCategories, {
-            includeEmptyCategories: selectedCategoryId === null && !debouncedSearch.trim(),
-            uncategorizedLabel: 'Sin categoría',
-          })
+        ? groupProductsByCategory(
+            sortProductsFeaturedThenCategory(products, sortedCategories, {
+              outOfStockLast: true,
+            }),
+            sortedCategories,
+            {
+              includeEmptyCategories: selectedCategoryId === null && !debouncedSearch.trim(),
+              uncategorizedLabel: 'Sin categoría',
+              separateFeaturedGroup: selectedCategoryId === null,
+              featuredLabel: 'Destacados',
+            }
+          )
         : [],
     [isCategoryGroupedView, products, sortedCategories, selectedCategoryId, debouncedSearch]
   );
@@ -976,8 +989,10 @@ export const CatalogDetailPage = () => {
     if (!result.destination) return;
 
     if (
-      result.source.droppableId.startsWith('category-') &&
-      result.destination.droppableId.startsWith('category-')
+      (result.source.droppableId === FEATURED_DROPPABLE_ID ||
+        result.source.droppableId.startsWith('category-')) &&
+      (result.destination.droppableId === FEATURED_DROPPABLE_ID ||
+        result.destination.droppableId.startsWith('category-'))
     ) {
       const reordered = reorderProductsInGroups(
         groupedProducts,
@@ -989,7 +1004,9 @@ export const CatalogDetailPage = () => {
       if (!reordered) return;
 
       updateProductsOrder(reordered.reorderedProducts);
-      if (reordered.categoryChanged) {
+      if (reordered.featuredChanged && reordered.targetGroup.isFeaturedGroup) {
+        toast.success('Marcado como destacado');
+      } else if (reordered.categoryChanged) {
         toast.success(`Movido a "${reordered.targetGroup.name}"`);
       }
       return;
@@ -1935,7 +1952,7 @@ export const CatalogDetailPage = () => {
                 }
                 items={[
                   {
-                    label: 'Orden manual (Destacados primero)',
+                    label: 'Destacados y categoría',
                     icon: sortField === 'position' ? Check : GripVertical,
                     onClick: () => { setSortField('position'); setSortOrder('asc'); }
                   },
@@ -2082,8 +2099,20 @@ export const CatalogDetailPage = () => {
                           }}
                           className="flex items-center gap-2 py-1.5 px-2.5 rounded-xl bg-surface/90 hover:bg-surface border border-border cursor-pointer select-none transition-colors"
                         >
-                          <span className="w-6 h-6 rounded-lg inline-flex items-center justify-center bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30 flex-shrink-0">
-                            {group.icon ? <CategoryIcon name={group.icon} size={13} /> : <Folder size={13} />}
+                          <span
+                            className={`w-6 h-6 rounded-lg inline-flex items-center justify-center border flex-shrink-0 ${
+                              group.isFeaturedGroup
+                                ? 'bg-amber-500/15 text-amber-500 border-amber-500/30'
+                                : 'bg-[var(--accent)]/15 text-[var(--accent)] border-[var(--accent)]/30'
+                            }`}
+                          >
+                            {group.isFeaturedGroup ? (
+                              <Star size={13} className="fill-amber-400 text-amber-400" />
+                            ) : group.icon ? (
+                              <CategoryIcon name={group.icon} size={13} />
+                            ) : (
+                              <Folder size={13} />
+                            )}
                           </span>
                           <h3 className="text-xs font-bold uppercase tracking-wider text-primary truncate">
                             {group.name}
@@ -2642,7 +2671,12 @@ export const CatalogDetailPage = () => {
             const normalized = normalizeProductBadges(badges);
             setEditingProduct(prev =>
               prev && prev.id === prod.id
-                ? { ...prev, badges: normalized }
+                ? {
+                    ...prev,
+                    badges: normalized,
+                    price_drop_percent: null,
+                    price_drop_expires_at: null,
+                  }
                 : prev
             );
           }

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, Check, ChevronDown, ChevronRight, Folder, Megaphone, Search, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Check, ChevronDown, ChevronRight, Folder, Megaphone, Search, Star, X } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { supabase } from '../../lib/supabase';
 import { matchesSearchTerms } from '../../lib/searchTerms';
@@ -25,6 +25,7 @@ import {
 } from '../../lib/pricing';
 import { buildWhatsAppUrl, isSamePhone } from '../../lib/whatsapp';
 import { toggleMarketplaceStock } from '../../lib/marketplace';
+import { sortCategoriesByOrder } from '../../lib/productCategories';
 import { MarketplaceProductEditModal } from '../../components/store/MarketplaceProductEditModal';
 import { applyStoreSeo } from '../../lib/seo';
 import {
@@ -684,7 +685,7 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
         supabase
           .from('products')
           .select(
-            'id, catalog_id, name, description, price, currency, price_cup, price_usd, imagen_url, is_out_of_stock, stock_status, category_id, commission_amount, commission_currency, delivery_cost, delivery_currency, delivery_time_value, delivery_time_unit, warranty, is_active, position, contact_phone, sender_name, is_featured, badges, new_badge_assigned_at, created_at, details_and_dimensions, care_and_maintenance'
+            'id, catalog_id, name, description, price, currency, price_cup, price_usd, imagen_url, is_out_of_stock, stock_status, category_id, commission_amount, commission_currency, delivery_cost, delivery_currency, delivery_time_value, delivery_time_unit, warranty, is_active, position, contact_phone, sender_name, is_featured, badges, new_badge_assigned_at, price_drop_percent, price_drop_expires_at, created_at, details_and_dimensions, care_and_maintenance'
           )
           .eq('catalog_id', catData.id)
           .eq('is_active', true)
@@ -980,9 +981,16 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
 
   // Filtrado y orden de productos
   const filteredProducts = useMemo(() => {
-    const sortedCats = [...availableCategories].sort(
-      (c1, c2) => (c1.display_order ?? 0) - (c2.display_order ?? 0)
-    );
+    const sortedCats = sortCategoriesByOrder(availableCategories);
+    const categoryOrderMap = new Map<number, number>();
+    sortedCats.forEach((c, idx) => {
+      categoryOrderMap.set(Number(c.id), idx);
+    });
+    const getCategoryOrder = (catId?: number | null) => {
+      if (catId == null) return Number.MAX_SAFE_INTEGER;
+      const idx = categoryOrderMap.get(Number(catId));
+      return idx !== undefined ? idx : Number.MAX_SAFE_INTEGER;
+    };
 
     const seenIds = new Set<string>();
 
@@ -999,26 +1007,41 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
         return matchesSearch && matchesCategory;
       })
       .sort((a, b) => {
-        if (groupByCategory || sortBy === 'category') {
-          const idxA =
-            a.category_id != null
-              ? sortedCats.findIndex(c => Number(c.id) === Number(a.category_id))
-              : -1;
-          const idxB =
-            b.category_id != null
-              ? sortedCats.findIndex(c => Number(c.id) === Number(b.category_id))
-              : -1;
-          const orderA = idxA !== -1 ? idxA : Number.MAX_SAFE_INTEGER;
-          const orderB = idxB !== -1 ? idxB : Number.MAX_SAFE_INTEGER;
-          if (orderA !== orderB) return orderA - orderB;
+        if (sortBy === 'price-asc' || sortBy === 'price-desc') {
+          const priceDiff =
+            sortBy === 'price-asc'
+              ? (a.price || 0) - (b.price || 0)
+              : (b.price || 0) - (a.price || 0);
+
+          if (groupByCategory) {
+            const featDiff = Number(Boolean(b.is_featured)) - Number(Boolean(a.is_featured));
+            if (featDiff !== 0) return featDiff;
+
+            if (selectedCategoryId === null && !a.is_featured && !b.is_featured) {
+              const catDiff = getCategoryOrder(a.category_id) - getCategoryOrder(b.category_id);
+              if (catDiff !== 0) return catDiff;
+            }
+
+            if (priceDiff !== 0) return priceDiff;
+            const catDiff = getCategoryOrder(a.category_id) - getCategoryOrder(b.category_id);
+            if (catDiff !== 0) return catDiff;
+            return (a.position ?? 0) - (b.position ?? 0);
+          }
+
+          if (priceDiff !== 0) return priceDiff;
+          const featDiff = Number(Boolean(b.is_featured)) - Number(Boolean(a.is_featured));
+          if (featDiff !== 0) return featDiff;
+          const catDiff = getCategoryOrder(a.category_id) - getCategoryOrder(b.category_id);
+          if (catDiff !== 0) return catDiff;
+          return (a.position ?? 0) - (b.position ?? 0);
         }
 
-        if (sortBy === 'price-asc') return (a.price || 0) - (b.price || 0);
-        if (sortBy === 'price-desc') return (b.price || 0) - (a.price || 0);
-
-        // Orden 'default' (Destacados primero) o desempate dentro de categoría:
+        // Orden por defecto / categoría: siempre primero destacados y luego por categoría
         const featDiff = Number(Boolean(b.is_featured)) - Number(Boolean(a.is_featured));
         if (featDiff !== 0) return featDiff;
+
+        const catDiff = getCategoryOrder(a.category_id) - getCategoryOrder(b.category_id);
+        if (catDiff !== 0) return catDiff;
 
         return (a.position ?? 0) - (b.position ?? 0);
       });
@@ -1059,11 +1082,14 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
   const groupedDisplayedProducts = useMemo(() => {
     if (!groupByCategory) return [];
 
-    const sortedCats = [...availableCategories].sort(
-      (c1, c2) => (c1.display_order ?? 0) - (c2.display_order ?? 0)
-    );
+    const sortedCats = sortCategoriesByOrder(availableCategories);
     const catMap = new Map<number, StoreCategory>();
-    sortedCats.forEach(c => catMap.set(Number(c.id), c));
+    const catOrderMap = new Map<number, number>();
+    sortedCats.forEach((c, idx) => {
+      const id = Number(c.id);
+      catMap.set(id, c);
+      catOrderMap.set(id, idx);
+    });
 
     const groupsMap = new Map<
       string,
@@ -1071,17 +1097,29 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
     >();
 
     displayedProducts.forEach(p => {
+      if (selectedCategoryId === null && Boolean(p.is_featured)) {
+        if (!groupsMap.has('featured')) {
+          groupsMap.set('featured', {
+            key: 'featured',
+            name: 'Destacados',
+            icon: null,
+            order: -1,
+            items: [],
+          });
+        }
+        groupsMap.get('featured')!.items.push(p);
+        return;
+      }
+
       const cat = p.category_id != null ? catMap.get(Number(p.category_id)) : undefined;
       const key = cat ? `cat_${cat.id}` : 'uncategorized';
       if (!groupsMap.has(key)) {
-        const orderIdx = cat
-          ? sortedCats.findIndex(c => Number(c.id) === Number(cat.id))
-          : Number.MAX_SAFE_INTEGER;
+        const orderIdx = cat ? catOrderMap.get(Number(cat.id)) : undefined;
         groupsMap.set(key, {
           key,
           name: cat ? cat.name : 'Otros productos',
           icon: cat ? cat.icon : null,
-          order: orderIdx !== -1 ? orderIdx : Number.MAX_SAFE_INTEGER,
+          order: orderIdx !== undefined ? orderIdx : Number.MAX_SAFE_INTEGER,
           items: [],
         });
       }
@@ -1089,7 +1127,7 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
     });
 
     return Array.from(groupsMap.values()).sort((a, b) => a.order - b.order);
-  }, [displayedProducts, availableCategories, groupByCategory]);
+  }, [displayedProducts, availableCategories, groupByCategory, selectedCategoryId]);
 
   // Scroll infinito unificado (móvil y escritorio)
   const loadMoreRef = useCallback(
@@ -1629,8 +1667,20 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
                         }}
                         className="flex items-center gap-2 py-1.5 px-2.5 bg-surface/80 hover:bg-surface border border-border cursor-pointer select-none transition-colors"
                       >
-                        <span className="w-5 h-5 inline-flex items-center justify-center bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30 flex-shrink-0">
-                          {group.icon ? <CategoryIcon name={group.icon} size={12} /> : <Folder size={12} />}
+                        <span
+                          className={`w-5 h-5 inline-flex items-center justify-center border flex-shrink-0 ${
+                            group.key === 'featured'
+                              ? 'bg-amber-500/15 text-amber-500 border-amber-500/30'
+                              : 'bg-[var(--accent)]/15 text-[var(--accent)] border-[var(--accent)]/30'
+                          }`}
+                        >
+                          {group.key === 'featured' ? (
+                            <Star size={12} className="fill-amber-400 text-amber-400" />
+                          ) : group.icon ? (
+                            <CategoryIcon name={group.icon} size={12} />
+                          ) : (
+                            <Folder size={12} />
+                          )}
                         </span>
                         <h2 className="font-display text-xs font-bold uppercase tracking-wider text-primary truncate">
                           {group.name}

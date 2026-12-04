@@ -1,4 +1,5 @@
 export type ProductBadgeId = 'on_sale' | 'discount' | 'new' | 'low_stock';
+export type ActiveProductBadgeId = ProductBadgeId | 'price_drop';
 
 export interface ProductBadgeDefinition {
   id: ProductBadgeId;
@@ -9,6 +10,10 @@ export interface ProductBadgeDefinition {
   dotClass: string;
   inlineClass: string;
   chipActiveClass: string;
+}
+
+export interface ActiveProductBadgeDefinition extends Omit<ProductBadgeDefinition, 'id'> {
+  id: ActiveProductBadgeId;
 }
 
 export const PRODUCT_BADGES: readonly ProductBadgeDefinition[] = [
@@ -87,10 +92,103 @@ export function normalizeProductBadges(badges?: string[] | null): ProductBadgeId
 export const NEW_BADGE_MAX_AGE_DAYS = 3;
 export const NEW_BADGE_MAX_AGE_MS = NEW_BADGE_MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
 
+export const PRICE_DROP_MAX_AGE_HOURS = 48;
+export const PRICE_DROP_MAX_AGE_MS = PRICE_DROP_MAX_AGE_HOURS * 60 * 60 * 1000;
+
 export interface ProductBadgeTimingContext {
   is_active?: boolean | null;
   created_at?: string | null;
   new_badge_assigned_at?: string | null;
+  price_drop_percent?: number | null;
+  price_drop_expires_at?: string | null;
+}
+
+/**
+ * Devuelve el porcentaje de rebaja vigente si existe y aún no han transcurrido 48 horas.
+ */
+export function getActivePriceDropPercent(
+  context?: ProductBadgeTimingContext | null,
+  nowMs: number = Date.now()
+): number | null {
+  if (!context) return null;
+
+  const rawPercent = context.price_drop_percent;
+  if (rawPercent === null || rawPercent === undefined) return null;
+
+  const percent = Math.round(Number(rawPercent));
+  if (!Number.isFinite(percent) || percent < 1 || percent > 99) return null;
+
+  if (!context.price_drop_expires_at) return null;
+  const expiresAtMs = Date.parse(context.price_drop_expires_at);
+  if (Number.isNaN(expiresAtMs) || nowMs >= expiresAtMs) return null;
+
+  return percent;
+}
+
+/**
+ * Construye la definición visual de la etiqueta automática de rebaja de precio.
+ */
+export function buildPriceDropBadgeDef(percent: number): ActiveProductBadgeDefinition {
+  return {
+    id: 'price_drop',
+    label: `REBAJA DEL ${percent}%`,
+    description: 'Precio rebajado recientemente (se elimina automáticamente tras 48 horas).',
+    badgeClass: 'bg-rose-600 text-white border-rose-700/40',
+    foldTopClass: 'border-b-rose-900',
+    dotClass: 'bg-rose-600',
+    inlineClass: 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/30',
+    chipActiveClass: 'bg-rose-500/15 border-rose-500/50 text-rose-600 dark:text-rose-400',
+  };
+}
+
+/**
+ * Calcula los campos de etiqueta de rebaja al cambiar el precio de un artículo.
+ * Devuelve null si ni el precio ni la moneda cambiaron.
+ */
+export function computePriceDropUpdate(
+  oldPrice: number | null | undefined,
+  oldCurrency: string | null | undefined,
+  newPrice: number | null | undefined,
+  newCurrency: string | null | undefined,
+  nowMs: number = Date.now()
+): { price_drop_percent: number | null; price_drop_expires_at: string | null } | null {
+  const prevPrice = oldPrice === null || oldPrice === undefined ? null : Number(oldPrice);
+  const nextPrice = newPrice === null || newPrice === undefined ? null : Number(newPrice);
+  const prevCurrency = (oldCurrency || 'USD').trim().toUpperCase();
+  const nextCurrency = (newCurrency || 'USD').trim().toUpperCase();
+
+  const samePrice =
+    (prevPrice === null && nextPrice === null) ||
+    (prevPrice !== null && nextPrice !== null && Number.isFinite(prevPrice) && Number.isFinite(nextPrice) && prevPrice === nextPrice);
+
+  if (samePrice && prevCurrency === nextCurrency) {
+    return null;
+  }
+
+  if (
+    prevCurrency !== nextCurrency ||
+    prevPrice === null ||
+    nextPrice === null ||
+    !Number.isFinite(prevPrice) ||
+    !Number.isFinite(nextPrice) ||
+    prevPrice <= 0 ||
+    nextPrice <= 0
+  ) {
+    return { price_drop_percent: null, price_drop_expires_at: null };
+  }
+
+  if (nextPrice < prevPrice) {
+    const pct = Math.round(((prevPrice - nextPrice) / prevPrice) * 100);
+    if (pct >= 1) {
+      return {
+        price_drop_percent: Math.min(99, pct),
+        price_drop_expires_at: new Date(nowMs + PRICE_DROP_MAX_AGE_MS).toISOString(),
+      };
+    }
+    return { price_drop_percent: null, price_drop_expires_at: null };
+  }
+
+  return { price_drop_percent: null, price_drop_expires_at: null };
 }
 
 /**
@@ -131,12 +229,19 @@ export function getEffectiveProductBadges(
 
 /**
  * Obtiene la definición visual de la etiqueta activa del producto (máximo 1).
+ * Prioriza la etiqueta automática de rebaja ('REBAJA DEL X%') mientras esté vigente.
  */
 export function getProductBadgeDefs(
   badges?: string[] | null,
-  context?: ProductBadgeTimingContext | null
-): ProductBadgeDefinition[] {
-  return getEffectiveProductBadges(badges, context)
+  context?: ProductBadgeTimingContext | null,
+  nowMs: number = Date.now()
+): ActiveProductBadgeDefinition[] {
+  const activeDropPercent = getActivePriceDropPercent(context, nowMs);
+  if (activeDropPercent !== null) {
+    return [buildPriceDropBadgeDef(activeDropPercent)];
+  }
+
+  return getEffectiveProductBadges(badges, context, nowMs)
     .map((id) => BADGE_DEF_MAP.get(id))
     .filter((def): def is ProductBadgeDefinition => Boolean(def));
 }

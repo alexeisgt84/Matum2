@@ -44,6 +44,8 @@ vi.mock('../../../lib/offlineCache', () => ({
   saveCatalogToCache: vi.fn().mockResolvedValue(undefined),
   saveCatalogProductsToCache: vi.fn().mockResolvedValue(undefined),
   getCatalogProductsFromCache: vi.fn().mockResolvedValue([]),
+  saveCatalogCategoriesToCache: vi.fn().mockResolvedValue(undefined),
+  getCatalogCategoriesFromCache: vi.fn().mockResolvedValue([]),
   syncCatalogForOffline: vi.fn().mockResolvedValue(undefined),
 }));
 
@@ -175,5 +177,160 @@ describe('FollowedCatalogsPage', () => {
     await waitFor(() => {
       expect(screen.queryByText('Electronemu')).not.toBeInTheDocument();
     });
+  });
+
+  it('al abrir un catálogo seguido en modo "Como está" ordena primero los destacados y luego por categoría', async () => {
+    const sampleRow = {
+      id: 'follow-1',
+      catalog_id: 'cat-1',
+      created_at: '2026-11-15T10:00:00Z',
+      catalogs: {
+        id: 'cat-1',
+        user_id: 'owner-2',
+        name: 'Electronemu',
+        description: 'Tienda de electrónica',
+        follow_code: 'MAT-123456',
+        slug: 'electronemu',
+        logo_url: null,
+      },
+    };
+
+    const catalogProducts = [
+      {
+        id: 'p-none',
+        catalog_id: 'cat-1',
+        name: 'Producto Sin Categoría',
+        price: 50,
+        currency: 'USD',
+        category_id: null,
+        position: 0,
+        is_active: true,
+        is_featured: false,
+        is_out_of_stock: false,
+      },
+      {
+        id: 'p-cat2',
+        catalog_id: 'cat-1',
+        name: 'Audífonos Pro',
+        price: 30,
+        currency: 'USD',
+        category_id: 2,
+        position: 0,
+        is_active: true,
+        is_featured: false,
+        is_out_of_stock: false,
+      },
+      {
+        id: 'p-cat1',
+        catalog_id: 'cat-1',
+        name: 'Laptop Ultra',
+        price: 500,
+        currency: 'USD',
+        category_id: 1,
+        position: 0,
+        is_active: true,
+        is_featured: false,
+        is_out_of_stock: false,
+      },
+      {
+        id: 'p-featured',
+        catalog_id: 'cat-1',
+        name: 'Oferta Estrella',
+        price: 99,
+        currency: 'USD',
+        category_id: 2,
+        position: 3,
+        is_active: true,
+        is_featured: true,
+        is_out_of_stock: false,
+      },
+    ];
+
+    const catalogCategories = [
+      { id: 1, display_order: 0 },
+      { id: 2, display_order: 1 },
+    ];
+
+    mockFrom.mockImplementation((table: string) => {
+      if (table === 'followed_catalogs') {
+        const builder: any = {
+          select: vi.fn(() => builder),
+          eq: vi.fn(() => builder),
+          order: vi.fn().mockResolvedValue({ data: [sampleRow], error: null }),
+        };
+        return builder;
+      }
+
+      if (table === 'categories') {
+        const catBuilder: any = {
+          select: vi.fn(() => catBuilder),
+          eq: vi.fn(() => catBuilder),
+          order: vi.fn().mockResolvedValue({ data: catalogCategories, error: null }),
+        };
+        return catBuilder;
+      }
+
+      if (table === 'products') {
+        const prodBuilder: any = {
+          select: vi.fn((_cols?: string, opts?: any) => {
+            if (opts?.head) {
+              const countBuilder: any = {
+                eq: vi.fn(() => countBuilder),
+                neq: vi.fn(() => countBuilder),
+                then: (resolve: any) => resolve({ count: catalogProducts.length, error: null }),
+              };
+              return countBuilder;
+            }
+            return prodBuilder;
+          }),
+          in: vi.fn(() => prodBuilder),
+          eq: vi.fn((col: string) => {
+            if (col === 'is_active') {
+              // Para la consulta global (`in().eq('is_active', true)`) y para `handleViewCatalogProducts` (`.eq('catalog_id').eq('is_active').order()...`)
+              const afterActive: any = {
+                order: vi.fn(() => ({
+                  order: vi.fn(() => ({
+                    order: vi.fn().mockResolvedValue({ data: catalogProducts, error: null }),
+                  })),
+                })),
+                then: (resolve: any) => resolve({ data: catalogProducts, error: null }),
+              };
+              return afterActive;
+            }
+            return prodBuilder;
+          }),
+        };
+        return prodBuilder;
+      }
+
+      return {};
+    });
+
+    const user = userEvent.setup();
+
+    render(
+      <MemoryRouter>
+        <HeaderProvider>
+          <FollowedCatalogsPage />
+        </HeaderProvider>
+      </MemoryRouter>
+    );
+
+    const asIsBtn = await screen.findByRole('button', { name: /Como está/i });
+    await user.click(asIsBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText('Oferta Estrella')).toBeInTheDocument();
+    });
+
+    const headings = screen
+      .getAllByRole('heading', { level: 4 })
+      .map(h => h.textContent);
+    expect(headings).toEqual([
+      'Oferta Estrella',
+      'Laptop Ultra',
+      'Audífonos Pro',
+      'Producto Sin Categoría',
+    ]);
   });
 });

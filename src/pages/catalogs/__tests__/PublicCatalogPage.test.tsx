@@ -1138,4 +1138,104 @@ describe('PublicCatalogPage - categorías de productos disponibles', () => {
       screen.queryByRole('region', { name: 'Anuncios verticales' })
     ).not.toBeInTheDocument();
   });
+
+  it('ordena siempre primero los destacados y luego por display_order de categoría en vista plana y agrupada', async () => {
+    clearActiveAdsCache();
+    clearPublicStoreSessionCache();
+    localStorage.clear();
+
+    mockStoreQueries({
+      categories: [
+        { id: 2, name: 'Bebidas', icon: 'coffee', display_order: 1, is_active: true },
+        { id: 1, name: 'Comida', icon: 'utensils', display_order: 0, is_active: true },
+      ],
+      products: [
+        {
+          id: 'p-none',
+          name: 'Bolsa Genérica',
+          price: 100,
+          currency: 'CUP',
+          category_id: null,
+          position: 0,
+          is_featured: false,
+          is_active: true,
+          is_out_of_stock: false,
+          stock_status: 'available',
+        },
+        {
+          id: 'p-bebida',
+          name: 'Refresco Frío',
+          price: 200,
+          currency: 'CUP',
+          category_id: 2,
+          position: 0,
+          is_featured: false,
+          is_active: true,
+          is_out_of_stock: false,
+          stock_status: 'available',
+        },
+        {
+          id: 'p-comida',
+          name: 'Sándwich Clásico',
+          price: 300,
+          currency: 'CUP',
+          category_id: 1,
+          position: 0,
+          is_featured: false,
+          is_active: true,
+          is_out_of_stock: false,
+          stock_status: 'available',
+        },
+        {
+          id: 'p-destacado',
+          name: 'Combo Especial',
+          price: 900,
+          currency: 'CUP',
+          category_id: null,
+          position: 5,
+          is_featured: true,
+          is_active: true,
+          is_out_of_stock: false,
+          stock_status: 'available',
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/mi-tienda']}>
+        <Routes>
+          <Route path="/:slug" element={<PublicCatalogPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Combo Especial')).toBeInTheDocument();
+    });
+
+    // En vista plana por defecto: Destacado -> Comida (order 0) -> Bebidas (order 1) -> Sin categoría
+    const flatHeadings = screen
+      .getAllByRole('heading', { level: 3 })
+      .map(h => h.textContent);
+    expect(flatHeadings).toEqual([
+      'Combo Especial',
+      'Sándwich Clásico',
+      'Refresco Frío',
+      'Bolsa Genérica',
+    ]);
+
+    // Al activar agrupación por categoría: sección Destacados primero, luego Comida, Bebidas y Otros productos
+    fireEvent.click(
+      screen.getByRole('button', { name: /Agrupar productos por categoría/i })
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 2, name: 'Destacados' })).toBeInTheDocument();
+    });
+
+    const sectionTitles = screen
+      .getAllByRole('heading', { level: 2 })
+      .map(h => h.textContent);
+    expect(sectionTitles).toEqual(['Destacados', 'Comida', 'Bebidas', 'Otros productos']);
+  });
 });

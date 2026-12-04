@@ -23,6 +23,11 @@ dist-ssr
 *.sln
 *.sw?
 .env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.p12
 *.apk
 *.idsig
 *.aab

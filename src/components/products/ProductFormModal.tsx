@@ -18,9 +18,12 @@ import { filterCategoriesByQuery, normalizeCategorySearchText } from '../../lib/
 import { parseProductText, type DetectedPrice } from '../../lib/priceParser';
 import {
   PRODUCT_BADGES,
+  computePriceDropUpdate,
+  getActivePriceDropPercent,
   getEffectiveProductBadges,
   normalizeProductBadges,
   type ProductBadgeId,
+  type ProductBadgeTimingContext,
 } from '../../constants/productBadges';
 import { ProductBadgesOverlay } from './ProductBadges';
 
@@ -76,6 +79,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   });
   const [savedBadges, setSavedBadges] = useState<ProductBadgeId[]>([]);
   const [isSavingBadges, setIsSavingBadges] = useState(false);
+  const [priceDropDismissed, setPriceDropDismissed] = useState(false);
   const [localCategories, setLocalCategories] = useState<Category[]>(categories);
   const [isManageCategoriesOpen, setIsManageCategoriesOpen] = useState(false);
   const [isCategoryDropdownOpen, setIsCategoryDropdownOpen] = useState(false);
@@ -262,6 +266,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         is_active: product.is_active ?? true,
         is_featured: Boolean(product.is_featured),
         badges: initialBadges,
+        clear_price_drop: false,
         commission_amount: product.commission_amount !== null && product.commission_amount !== undefined ? product.commission_amount.toString() : '',
         commission_currency: (product.commission_currency as 'CUP' | 'USD') || 'CUP',
         delivery_cost: product.delivery_cost !== null && product.delivery_cost !== undefined ? product.delivery_cost.toString() : '',
@@ -329,6 +334,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       setParentProductId(null);
     }
     setIsSavingBadges(false);
+    setPriceDropDismissed(false);
     setIsCategoryDropdownOpen(false);
     setIsManageCategoriesOpen(false);
   }, [product, prefilledData, isOpen]);
@@ -349,25 +355,58 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   };
 
   const currentBadges = normalizeProductBadges(form.badges);
+  const parsedFormPrice =
+    form.price !== '' && form.price !== null && form.price !== undefined && !Number.isNaN(Number(form.price))
+      ? Number(form.price)
+      : null;
+  const pendingPriceDrop = product
+    ? computePriceDropUpdate(product.price, product.currency, parsedFormPrice, form.currency)
+    : null;
+  const hasExistingPriceDrop = getActivePriceDropPercent(product) !== null;
+
+  const isSelectingNewNow = currentBadges.includes('new') && !savedBadges.includes('new');
+  const basePreviewContext: ProductBadgeTimingContext | null = product
+    ? pendingPriceDrop !== null
+      ? { ...product, ...pendingPriceDrop }
+      : priceDropDismissed
+      ? { ...product, price_drop_percent: null, price_drop_expires_at: null }
+      : product
+    : null;
+  const previewBadgeContext: ProductBadgeTimingContext | null = basePreviewContext
+    ? isSelectingNewNow
+      ? { ...basePreviewContext, new_badge_assigned_at: new Date().toISOString() }
+      : basePreviewContext
+    : null;
+  const previewPriceDropPercent = getActivePriceDropPercent(previewBadgeContext);
+
   const hasBadgesChanged =
     currentBadges.length !== savedBadges.length ||
-    currentBadges.some((b, idx) => b !== savedBadges[idx]);
+    currentBadges.some((b, idx) => b !== savedBadges[idx]) ||
+    (hasExistingPriceDrop && priceDropDismissed && pendingPriceDrop === null);
 
   const handleToggleBadge = (badgeId: ProductBadgeId) => {
+    if (hasExistingPriceDrop) {
+      setPriceDropDismissed(true);
+    }
     setForm((prev) => {
       const existing = normalizeProductBadges(prev.badges);
       const next: ProductBadgeId[] = existing.includes(badgeId) ? [] : [badgeId];
       return {
         ...prev,
         badges: next,
+        ...(hasExistingPriceDrop ? { clear_price_drop: true } : {}),
       };
     });
   };
 
   const handleClearBadges = () => {
+    if (hasExistingPriceDrop) {
+      setPriceDropDismissed(true);
+    }
     setForm((prev) => ({
       ...prev,
       badges: [],
+      ...(hasExistingPriceDrop ? { clear_price_drop: true } : {}),
     }));
   };
 
@@ -378,6 +417,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       const success = await onSaveBadges(product, currentBadges);
       if (success) {
         setSavedBadges(currentBadges);
+        setPriceDropDismissed(true);
       }
     } finally {
       setIsSavingBadges(false);
@@ -1143,7 +1183,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                   </p>
                 </div>
 
-                {currentBadges.length > 0 && (
+                {(currentBadges.length > 0 || previewPriceDropPercent !== null) && (
                   <button
                     type="button"
                     onClick={handleClearBadges}
@@ -1155,6 +1195,19 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                   </button>
                 )}
               </div>
+
+              {previewPriceDropPercent !== null && (
+                <div className="px-3 py-2 rounded-xl bg-rose-500/10 border border-rose-500/30 flex items-center justify-between gap-2 text-xs">
+                  <div className="min-w-0">
+                    <span className="font-extrabold uppercase tracking-wider text-rose-600 dark:text-rose-400">
+                      REBAJA DEL {previewPriceDropPercent}%
+                    </span>
+                    <p className="text-[10px] text-secondary mt-0.5">
+                      Etiqueta automática por bajada de precio. Se eliminará automáticamente tras 48 horas.
+                    </p>
+                  </div>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {PRODUCT_BADGES.map((badge) => {
@@ -1220,6 +1273,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                     </div>
                     <ProductBadgesOverlay
                       badges={currentBadges}
+                      badgeContext={previewBadgeContext}
                       size="xs"
                     />
                   </div>
@@ -1241,7 +1295,9 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                       Vista previa en tarjeta del producto
                     </p>
                     <p className="text-[10px] text-secondary leading-relaxed mt-0.5">
-                      {currentBadges.length > 0
+                      {previewPriceDropPercent !== null
+                        ? `Se mostrará automáticamente la etiqueta REBAJA DEL ${previewPriceDropPercent}% durante 48 horas.`
+                        : currentBadges.length > 0
                         ? 'Así sobresaldrá la etiqueta desde arriba en la tarjeta del producto.'
                         : 'Sin etiqueta activa. Cuando elijas una, aparecerá aquí sobresaliendo desde arriba.'}
                     </p>

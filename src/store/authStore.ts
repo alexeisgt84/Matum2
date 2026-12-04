@@ -27,9 +27,10 @@ const isSameAuthUser = (a: AuthUser | null, b: AuthUser | null): boolean => {
 };
 
 const saveCachedProfile = (userId: string, profile: unknown) => {
-  if (!profile) return;
+  if (!profile || typeof profile !== 'object') return;
   try {
-    localStorage.setItem(`matum_cached_profile_${userId}`, JSON.stringify(profile));
+    const { gemini_api_key: _omit, ...safeProfile } = profile as Record<string, unknown>;
+    localStorage.setItem(`matum_cached_profile_${userId}`, JSON.stringify(safeProfile));
   } catch {
     // ignore storage errors
   }

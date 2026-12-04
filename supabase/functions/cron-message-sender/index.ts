@@ -1,11 +1,12 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { isValidEvolutionServerUrl } from "../_shared/security.ts";
 
 const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
 const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
 
-// Fallbacks globales por compatibilidad
-const GLOBAL_EVO_URL = Deno.env.get('VITE_EVOLUTION_DEFAULT_URL') || '';
-const GLOBAL_EVO_KEY = Deno.env.get('VITE_EVOLUTION_API_KEY') || '';
+// Preferir variables de servidor sin prefijo VITE_ (mantener fallback por compatibilidad)
+const GLOBAL_EVO_URL = Deno.env.get('EVOLUTION_DEFAULT_URL') || Deno.env.get('VITE_EVOLUTION_DEFAULT_URL') || '';
+const GLOBAL_EVO_KEY = Deno.env.get('EVOLUTION_API_KEY') || Deno.env.get('VITE_EVOLUTION_API_KEY') || '';
 
 const supabase = createClient(supabaseUrl, supabaseKey, {
   auth: {
@@ -137,11 +138,11 @@ Deno.serve(async (req) => {
           continue;
         }
 
-        const evoUrl = instData?.evolution_servers?.url || GLOBAL_EVO_URL;
+        const evoUrl = String(instData?.evolution_servers?.url || GLOBAL_EVO_URL).trim().replace(/\/+$/, '');
         const evoKey = instData?.evolution_servers?.api_key || GLOBAL_EVO_KEY;
 
-        if (!evoUrl || !evoKey) {
-          throw new Error(`Configuración de Evolution API faltante para ${item.instance_name}`);
+        if (!evoUrl || !evoKey || !isValidEvolutionServerUrl(evoUrl)) {
+          throw new Error(`Configuración de Evolution API inválida o faltante para ${item.instance_name}`);
         }
 
         const response = await fetch(`${evoUrl}${item.endpoint}/${item.instance_name}`, {
@@ -192,6 +193,7 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify({ success: true, processed, cancelled }), { headers: { "Content-Type": "application/json" } });
 
   } catch (error: any) {
-    return new Response(JSON.stringify({ error: error.message }), { status: 500, headers: { "Content-Type": "application/json" } });
+    logError('Error interno en cron-message-sender:', error?.message || error);
+    return new Response(JSON.stringify({ error: 'Internal server error' }), { status: 500, headers: { "Content-Type": "application/json" } });
   }
 });

@@ -34,7 +34,9 @@ import { useCollaboration } from '../../hooks/useCollaboration';
 import { PublicCatalogPage } from './PublicCatalogPage';
 import { ProductBadgesOverlay, ProductBadgesInline } from '../../components/products/ProductBadges';
 import type { Catalog } from '../../types/catalog';
+import type { Category } from '../../types/category';
 import type { Product } from '../../types/product';
+import { sortProductsFeaturedThenCategory } from '../../lib/productCategories';
 import {
   isOffline,
   isNetworkError,
@@ -43,6 +45,8 @@ import {
   saveCatalogToCache,
   saveCatalogProductsToCache,
   getCatalogProductsFromCache,
+  saveCatalogCategoriesToCache,
+  getCatalogCategoriesFromCache,
   syncCatalogForOffline,
 } from '../../lib/offlineCache';
 
@@ -80,6 +84,7 @@ export const FollowedCatalogsPage = () => {
   // Estados para ver detalle del catálogo seguido
   const [activeCatalog, setActiveCatalog] = useState<Catalog | null>(null);
   const [catalogProducts, setCatalogProducts] = useState<Product[]>([]);
+  const [catalogCategories, setCatalogCategories] = useState<Pick<Category, 'id' | 'display_order'>[]>([]);
   const [productsLoading, setProductsLoading] = useState(false);
   
   // Selección de productos para importación
@@ -350,9 +355,19 @@ export const FollowedCatalogsPage = () => {
     setSelectedProductIds([]);
     setSearchQueryProduct(''); // Limpiar búsqueda de productos al entrar
     setSortProductBy('position'); // Restablecer orden al entrar
+    setCatalogCategories([]);
 
     saveCatalogToCache(catalog);
-    const cachedProds = await getCatalogProductsFromCache(catalog.id);
+    const [cachedProds, cachedCats] = await Promise.all([
+      getCatalogProductsFromCache(catalog.id),
+      typeof getCatalogCategoriesFromCache === 'function'
+        ? getCatalogCategoriesFromCache(catalog.id)
+        : Promise.resolve(null),
+    ]);
+    if (cachedCats && cachedCats.length > 0) {
+      setCatalogCategories(cachedCats);
+    }
+
     const fallbackProds =
       cachedProds && cachedProds.length > 0
         ? cachedProds
@@ -370,17 +385,34 @@ export const FollowedCatalogsPage = () => {
     setProductsLoading(!fallbackProds || fallbackProds.length === 0);
     syncCatalogForOffline(catalog.id);
     try {
-      const { data, error } = await supabase
-        .from('products')
-        .select('*')
-        .eq('catalog_id', catalog.id)
-        .eq('is_active', true)
-        .order('position', { ascending: true });
+      const [prodRes, catRes] = await Promise.all([
+        supabase
+          .from('products')
+          .select('*')
+          .eq('catalog_id', catalog.id)
+          .eq('is_active', true)
+          .order('is_out_of_stock', { ascending: true })
+          .order('is_featured', { ascending: false })
+          .order('position', { ascending: true }),
+        supabase
+          .from('categories')
+          .select('id, display_order')
+          .eq('catalog_id', catalog.id)
+          .eq('is_active', true)
+          .order('display_order', { ascending: true }),
+      ]);
 
-      if (error) throw error;
-      const prods = data || [];
+      if (prodRes.error) throw prodRes.error;
+      const prods = prodRes.data || [];
       setCatalogProducts(prods);
       await saveCatalogProductsToCache(catalog.id, prods);
+
+      if (!catRes.error && catRes.data) {
+        setCatalogCategories(catRes.data);
+        if (typeof saveCatalogCategoriesToCache === 'function') {
+          await saveCatalogCategoriesToCache(catalog.id, catRes.data);
+        }
+      }
     } catch (err: any) {
       if (fallbackProds && fallbackProds.length > 0) {
         setCatalogProducts(fallbackProds);
@@ -581,28 +613,31 @@ export const FollowedCatalogsPage = () => {
 
   // Productos filtrados y ordenados
   const seenIds = new Set<string>();
-  const filteredAndSortedProducts: Product[] = catalogProducts
-    .filter(product => {
-      if (!product?.id || seenIds.has(product.id)) return false;
-      seenIds.add(product.id);
-      return matchesSearchTerms(product, searchQueryProduct);
-    })
-    .sort((a, b) => {
-      if (sortProductBy === 'name_asc') {
-        return (a.name || '').localeCompare(b.name || '');
-      }
-      if (sortProductBy === 'name_desc') {
-        return (b.name || '').localeCompare(a.name || '');
-      }
-      if (sortProductBy === 'price_asc') {
-        return (a.price || 0) - (b.price || 0);
-      }
-      if (sortProductBy === 'price_desc') {
-        return (b.price || 0) - (a.price || 0);
-      }
-      // 'position' (default)
-      return (a.position || 0) - (b.position || 0);
-    });
+  const filteredProducts: Product[] = catalogProducts.filter(product => {
+    if (!product?.id || seenIds.has(product.id)) return false;
+    seenIds.add(product.id);
+    return matchesSearchTerms(product, searchQueryProduct);
+  });
+  const filteredAndSortedProducts: Product[] =
+    sortProductBy === 'position'
+      ? sortProductsFeaturedThenCategory(filteredProducts, catalogCategories, {
+          outOfStockLast: true,
+        })
+      : [...filteredProducts].sort((a, b) => {
+          if (sortProductBy === 'name_asc') {
+            return (a.name || '').localeCompare(b.name || '');
+          }
+          if (sortProductBy === 'name_desc') {
+            return (b.name || '').localeCompare(a.name || '');
+          }
+          if (sortProductBy === 'price_asc') {
+            return (a.price || 0) - (b.price || 0);
+          }
+          if (sortProductBy === 'price_desc') {
+            return (b.price || 0) - (a.price || 0);
+          }
+          return (a.position || 0) - (b.position || 0);
+        });
 
   const handleCatalogSearchChange = (value: string) => {
     setSearchQueryCatalog(value);
@@ -1143,7 +1178,7 @@ export const FollowedCatalogsPage = () => {
                     onChange={(e) => setSortProductBy(e.target.value as any)}
                     className="appearance-none bg-background border border-border rounded-xl h-9 pl-3 pr-8 text-[11px] font-bold text-secondary focus:border-accent focus:outline-none transition-colors cursor-pointer"
                   >
-                    <option value="position">Orden original</option>
+                    <option value="position">Destacados y categoría</option>
                     <option value="name_asc">Nombre (A-Z)</option>
                     <option value="name_desc">Nombre (Z-A)</option>
                     <option value="price_asc">Precio (Menor a Mayor)</option>

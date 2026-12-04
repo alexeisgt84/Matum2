@@ -45,19 +45,38 @@ export const useProfile = () => {
       return;
     }
 
+    const sanitizeProfileForCache = (p: any) => {
+      if (!p || typeof p !== 'object') return p;
+      const { gemini_api_key: _omit, ...rest } = p;
+      return rest;
+    };
+
     setLoading(false);
     try {
-      const { data, error: fetchError } = await supabase
-        .from('users')
-        .select('*')
-        .eq('id', user.id)
-        .single();
+      const [{ data, error: fetchError }, aiCredsResult] = await Promise.all([
+        supabase
+          .from('users')
+          .select('*')
+          .eq('id', user.id)
+          .single(),
+        supabase
+          .from('user_ai_credentials')
+          .select('gemini_api_key, gemini_model')
+          .eq('user_id', user.id)
+          .maybeSingle(),
+      ]);
 
       if (fetchError) throw fetchError;
       if (data) {
-        setProfile(data);
+        const aiCreds = !aiCredsResult.error ? aiCredsResult.data : null;
+        const mergedProfile = {
+          ...data,
+          gemini_api_key: aiCreds?.gemini_api_key ?? data.gemini_api_key ?? '',
+          gemini_model: aiCreds?.gemini_model ?? data.gemini_model ?? 'gemini-2.5-flash',
+        };
+        setProfile(mergedProfile);
         try {
-          localStorage.setItem(cacheKey, JSON.stringify(data));
+          localStorage.setItem(cacheKey, JSON.stringify(sanitizeProfileForCache(mergedProfile)));
         } catch {}
       }
     } catch (err: any) {
@@ -108,12 +127,29 @@ export const useProfile = () => {
         updated_at: new Date().toISOString()
       };
 
-      if (geminiApiKey !== undefined) {
-        updateData.gemini_api_key = geminiApiKey;
-      }
+      let aiSavedInPrivateTable = false;
+      if (geminiApiKey !== undefined || geminiModel !== undefined) {
+        const aiPayload: Record<string, any> = {
+          user_id: user.id,
+          updated_at: new Date().toISOString(),
+        };
+        if (geminiApiKey !== undefined) aiPayload.gemini_api_key = geminiApiKey;
+        if (geminiModel !== undefined) aiPayload.gemini_model = geminiModel;
 
-      if (geminiModel !== undefined) {
-        updateData.gemini_model = geminiModel;
+        const { error: aiUpsertError } = await supabase
+          .from('user_ai_credentials')
+          .upsert(aiPayload, { onConflict: 'user_id' });
+
+        if (!aiUpsertError) {
+          aiSavedInPrivateTable = true;
+          if (geminiModel !== undefined) {
+            updateData.gemini_model = geminiModel;
+          }
+        } else {
+          // Fallback para entornos donde la migración de user_ai_credentials aún no se ha aplicado
+          if (geminiApiKey !== undefined) updateData.gemini_api_key = geminiApiKey;
+          if (geminiModel !== undefined) updateData.gemini_model = geminiModel;
+        }
       }
 
       const { error: updateError } = await supabase
@@ -123,13 +159,19 @@ export const useProfile = () => {
 
       if (updateError) throw updateError;
       
-      setProfile({ 
+      const updatedProfile = { 
         ...profile, 
         full_name: nombre, 
         avatar_url, 
         ...(geminiApiKey !== undefined ? { gemini_api_key: geminiApiKey } : {}),
         ...(geminiModel !== undefined ? { gemini_model: geminiModel } : {})
-      });
+      };
+      setProfile(updatedProfile);
+      try {
+        const { gemini_api_key: _omit, ...safeCache } = updatedProfile as any;
+        localStorage.setItem(`matum_cached_profile_${user.id}`, JSON.stringify(safeCache));
+      } catch {}
+      void aiSavedInPrivateTable;
       return true;
     } catch (err: any) {
       console.error('Error updating profile:', err);

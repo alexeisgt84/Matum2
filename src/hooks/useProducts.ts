@@ -328,6 +328,9 @@ export const useProducts = (
         is_active: form.is_active !== undefined ? form.is_active : true,
         is_featured: form.is_featured !== undefined ? Boolean(form.is_featured) : false,
         badges: normalizedBadges,
+        ...(id && form.clear_price_drop
+          ? { price_drop_percent: null, price_drop_expires_at: null }
+          : {}),
         commission_amount:
           form.commission_amount === '' || form.commission_amount === null || form.commission_amount === undefined
             ? 0
@@ -512,12 +515,21 @@ export const useProducts = (
       await ensureActiveSession();
       const { error } = await supabase
         .from('products')
-        .update({ badges: normalizedBadges })
+        .update({
+          badges: normalizedBadges,
+          price_drop_percent: null,
+          price_drop_expires_at: null,
+        })
         .eq('id', product.id);
 
       if (error) throw error;
 
-      const updated = { ...product, badges: normalizedBadges };
+      const updated: Product = {
+        ...product,
+        badges: normalizedBadges,
+        price_drop_percent: null,
+        price_drop_expires_at: null,
+      };
       setProducts((prev) => prev.map((p) => (p.id === product.id ? updated : p)));
       if (catalogId) {
         await upsertCatalogProductsInCache(catalogId, [updated]);

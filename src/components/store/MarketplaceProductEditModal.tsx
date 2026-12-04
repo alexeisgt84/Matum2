@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { X, Check, DollarSign, Truck, FileText, Tag, ShieldCheck } from 'lucide-react';
 import type { PublicProduct } from '../../types/store';
 import { updateMarketplaceProduct } from '../../lib/marketplace';
+import { computePriceDropUpdate } from '../../constants/productBadges';
 
 interface MarketplaceProductEditModalProps {
   product: PublicProduct;
@@ -57,6 +58,12 @@ export const MarketplaceProductEditModal: React.FC<MarketplaceProductEditModalPr
 
     setSaving(false);
     if (success) {
+      const priceDropUpdate = computePriceDropUpdate(
+        product.price,
+        product.currency,
+        parsedPrice,
+        currency
+      );
       onSaved({
         name: name.trim(),
         price: parsedPrice,
@@ -65,6 +72,7 @@ export const MarketplaceProductEditModal: React.FC<MarketplaceProductEditModalPr
         delivery_cost: parsedDelivery,
         delivery_currency: deliveryCurrency,
         warranty: warranty.trim() || null,
+        ...(priceDropUpdate ?? {}),
       });
       onClose();
     } else {
