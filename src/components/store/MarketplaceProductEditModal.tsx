@@ -3,6 +3,7 @@ import { X, Check, DollarSign, Truck, FileText, Tag, ShieldCheck } from 'lucide-
 import type { PublicProduct } from '../../types/store';
 import { updateMarketplaceProduct } from '../../lib/marketplace';
 import { computePriceDropUpdate } from '../../constants/productBadges';
+import { clearActiveAdsCache } from '../../lib/ads';
 
 interface MarketplaceProductEditModalProps {
   product: PublicProduct;
@@ -58,6 +59,7 @@ export const MarketplaceProductEditModal: React.FC<MarketplaceProductEditModalPr
 
     setSaving(false);
     if (success) {
+      clearActiveAdsCache();
       const priceDropUpdate = computePriceDropUpdate(
         product.price,
         product.currency,

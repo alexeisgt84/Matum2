@@ -15,6 +15,8 @@ import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { ExchangeRatesModal } from '../../components/catalogs/ExchangeRatesModal';
 import { NemuImportModal } from '../../components/catalogs/NemuImportModal';
+import { ScheduleSequenceModal } from '../../components/catalogs/ScheduleSequenceModal';
+import { MessageFormModal } from '../../components/messages/MessageFormModal';
 import { useCatalogs } from '../../hooks/useCatalogs';
 import { useSystemSettings } from '../../hooks/useSystemSettings';
 import { CatalogInactivityFields } from '../../components/catalogs/CatalogInactivityFields';
@@ -23,6 +25,7 @@ import { ImageUpload } from '../../components/ui/ImageUpload';
 import { useProfile } from '../../hooks/useProfile';
 import { useWhatsAppGroups } from '../../hooks/useWhatsAppGroups';
 import { useMessages } from '../../hooks/useMessages';
+import { useSendingEngine } from '../../hooks/useSendingEngine';
 import { useEvolution } from '../../hooks/useEvolution';
 import { usePlanLimits } from '../../hooks/usePlanLimits';
 import { useHistory } from '../../hooks/useHistory';
@@ -34,7 +37,9 @@ import { es } from 'date-fns/locale';
 import { toast } from 'react-hot-toast';
 import type { RichTextareaHandle } from '../../types/ui';
 import type { SequenceSchedule } from '../../types/catalog';
+import type { WhatsAppMessage } from '../../types/message';
 import { DEFAULT_MULTI_SHARE_TEMPLATE } from '../../lib/shareTemplate';
+import { isValidBep20Address } from '../../lib/cryptoValidation';
 import { 
   ShoppingBag, 
   Smartphone, 
@@ -63,7 +68,11 @@ import {
   UserCheck,
   UserX,
   UserPlus,
-  Shield
+  Shield,
+  Wallet,
+  Plus,
+  Send,
+  Edit2
 } from 'lucide-react';
 
 const InstagramIcon = ({ size = 20, className, ...props }: { size?: number; className?: string; [key: string]: any }) => (
@@ -294,7 +303,7 @@ export const CatalogSettingsPage = () => {
   const hasDualityAccess = (profile?.plan && profile.plan !== 'free') || isAdmin;
   const [catalogOwnerPlan, setCatalogOwnerPlan] = useState<string | null>(null);
   const catalogPlan = catalogOwnerPlan || profile?.plan || 'free';
-  const isPremium = catalogPlan === 'premium';
+  const isPremium = catalogPlan === 'premium' || isAdmin;
   
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTab = (searchParams.get('tab') as SettingsTab) || 'menu';
@@ -351,7 +360,9 @@ export const CatalogSettingsPage = () => {
     cup_to_usd_rate: 1.0,
     display_currency: 'original' as 'original' | 'usd' | 'cup' | 'both',
     min_order_amount: 0,
-    min_order_currency: 'CUP'
+    min_order_currency: 'CUP',
+    enable_crypto_payments: false,
+    bep20_wallet_address: ''
   });
   
   const [slugError, setSlugError] = useState('');
@@ -450,8 +461,15 @@ export const CatalogSettingsPage = () => {
   const presetTimeoutRef = useRef<Record<number, any>>({});
   const isLongPressRef = useRef<Record<number, boolean>>({});
 
-  // Hooks de Mensajes (para restaurar y horarios aleatorios)
-  const { messages, getMessages } = useMessages(catalogId);
+  // Hooks de Mensajes (para restaurar, horarios aleatorios y publicaciones periódicas)
+  const { messages, loading: messagesLoading, getMessages, saveMessage, deleteMessage } = useMessages(catalogId);
+  const { sendSingleMessage, sendingIds } = useSendingEngine(catalogId);
+
+  // Estados para modales de horarios y publicaciones periódicas
+  const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
+  const [isMessageModalOpen, setIsMessageModalOpen] = useState(false);
+  const [editingMessage, setEditingMessage] = useState<WhatsAppMessage | null>(null);
+  const [messageToDeleteId, setMessageToDeleteId] = useState<string | null>(null);
 
   // Estados y estadísticas de Cola de Envío
   const [queueItems, setQueueItems] = useState<any[]>([]);
@@ -538,7 +556,9 @@ export const CatalogSettingsPage = () => {
           cup_to_usd_rate: Number(data.cup_to_usd_rate) > 1.0 ? (1 / Number(data.cup_to_usd_rate)) : (Number(data.cup_to_usd_rate) || 1.0),
           display_currency: data.display_currency || 'original',
           min_order_amount: Number(data.min_order_amount) || 0,
-          min_order_currency: data.min_order_currency || 'CUP'
+          min_order_currency: data.min_order_currency || 'CUP',
+          enable_crypto_payments: Boolean(data.enable_crypto_payments),
+          bep20_wallet_address: data.bep20_wallet_address || ''
         });
         setLogoPreview(data.logo_url);
         setCoverPreview(data.cover_url);
@@ -685,6 +705,16 @@ export const CatalogSettingsPage = () => {
       }
     }
 
+    if (storeForm.enable_crypto_payments && !isValidBep20Address(storeForm.bep20_wallet_address)) {
+      toast.error('Ingresa una dirección de wallet BEP-20 válida (ej: 0x...) para habilitar pagos con USDT.');
+      return;
+    }
+
+    if (storeForm.bep20_wallet_address.trim() && !isValidBep20Address(storeForm.bep20_wallet_address)) {
+      toast.error('El formato de la dirección BEP-20 debe comenzar por 0x y tener 42 caracteres.');
+      return;
+    }
+
     const success = await updateCatalog(catalogId, storeForm, logoFile, coverFile);
     if (success) {
       toast.success('Ajustes de la tienda guardados');
@@ -782,6 +812,23 @@ export const CatalogSettingsPage = () => {
     if (success) {
       toast.success('Ajustes de automatización guardados');
       loadCatalog();
+    }
+  };
+
+  const handleSaveSchedules = async (schedules: SequenceSchedule[]) => {
+    if (!catalogId) return;
+    try {
+      const { error } = await supabase
+        .from('catalogs')
+        .update({ sequence_schedules: schedules })
+        .eq('id', catalogId);
+
+      if (error) throw error;
+      setCatalog((prev: any) => (prev ? { ...prev, sequence_schedules: schedules } : prev));
+      toast.success('Horarios de secuencia actualizados');
+    } catch (err: any) {
+      toast.error('Error al guardar horarios');
+      throw err;
     }
   };
 
@@ -1593,6 +1640,45 @@ export const CatalogSettingsPage = () => {
               </div>
             </div>
 
+            {/* Pagos en USDT (BEP-20) */}
+            <div className="card space-y-6">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h3 className="text-sm font-bold text-primary uppercase tracking-wider flex items-center gap-2">
+                    <Wallet size={16} className="text-[var(--accent)]" /> Pagos con USDT (BEP-20)
+                  </h3>
+                  <p className="text-[10px] text-secondary uppercase tracking-widest mt-1">
+                    Opcional en checkout junto con WhatsApp
+                  </p>
+                </div>
+                <Switch
+                  checked={storeForm.enable_crypto_payments}
+                  onChange={(checked) =>
+                    setStoreForm((prev) => ({ ...prev, enable_crypto_payments: checked }))
+                  }
+                />
+              </div>
+
+              {storeForm.enable_crypto_payments && (
+                <div className="space-y-4 border-t border-border/40 pt-4">
+                  <Input
+                    label="Dirección pública receptora (BNB Smart Chain / BEP-20)"
+                    placeholder="0x..."
+                    value={storeForm.bep20_wallet_address}
+                    onChange={(e) =>
+                      setStoreForm((prev) => ({
+                        ...prev,
+                        bep20_wallet_address: e.target.value,
+                      }))
+                    }
+                    icon={Wallet}
+                    helperText="Solo tu dirección pública 0x... (42 caracteres). Nunca ingreses frases semilla ni claves privadas."
+                    required
+                  />
+                </div>
+              )}
+            </div>
+
             {/* Enlace Público */}
             <div className="card space-y-6">
               <div>
@@ -1945,7 +2031,142 @@ export const CatalogSettingsPage = () => {
                 >
                   Guardar Horarios
                 </Button>
+
+                {storeForm.is_sequence_scheduled && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    icon={Clock}
+                    onClick={() => setIsScheduleModalOpen(true)}
+                    className="w-full"
+                  >
+                    Configurar Múltiples Horarios ({(catalog?.sequence_schedules || []).filter((s: any) => s.enabled).length} activos)
+                  </Button>
+                )}
               </div>
+            </div>
+
+            {/* Publicaciones Periódicas (Mensajes Individuales) */}
+            <div className="card space-y-4">
+              <div className="flex items-center justify-between gap-3 border-b border-border/40 pb-3">
+                <div>
+                  <h3 className="text-sm font-bold text-primary uppercase tracking-wider">
+                    Publicaciones Periódicas
+                  </h3>
+                  <p className="text-[10px] text-secondary uppercase tracking-widest mt-0.5">
+                    Mensajes individuales programados por horario o intervalo
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  icon={Plus}
+                  onClick={() => {
+                    setEditingMessage(null);
+                    setIsMessageModalOpen(true);
+                  }}
+                >
+                  Nueva
+                </Button>
+              </div>
+
+              {!storeForm.is_individual_scheduled && (
+                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-500">
+                  Activa el interruptor <strong>Mensajes Individuales</strong> arriba y guarda los ajustes para que estas publicaciones se envíen automáticamente según su programación.
+                </div>
+              )}
+
+              {(() => {
+                const periodicMessages = messages.filter((m) => m.is_individual && !m.is_sequence);
+                if (periodicMessages.length === 0) {
+                  return (
+                    <div className="p-6 text-center bg-surface-hover/10 rounded-2xl border border-dashed border-border/80 space-y-2">
+                      <p className="text-xs font-bold text-primary">Sin publicaciones periódicas</p>
+                      <p className="text-[11px] text-secondary">
+                        Crea mensajes con texto o imagen y prográmalos por intervalos (ej. cada 60 min) u horarios fijos del día para los grupos vinculados.
+                      </p>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="space-y-2.5">
+                    {periodicMessages.map((msg) => {
+                      const scheduleLabel =
+                        msg.schedule_type === 'interval' && msg.schedule_interval
+                          ? `Cada ${
+                              msg.schedule_interval >= 60
+                                ? `${msg.schedule_interval / 60} ${msg.schedule_interval / 60 === 1 ? 'hora' : 'horas'}`
+                                : `${msg.schedule_interval} min`
+                            }`
+                          : msg.fixed_schedules && msg.fixed_schedules.length > 0
+                          ? `Horarios: ${msg.fixed_schedules.map((s) => s.time).join(', ')}`
+                          : msg.scheduled_time
+                          ? `Horario: ${msg.scheduled_time}`
+                          : 'Solo envío manual';
+
+                      return (
+                        <div
+                          key={msg.id}
+                          className="p-3.5 rounded-2xl bg-surface-hover/20 border border-border/40 flex items-start justify-between gap-3"
+                        >
+                          <div className="flex items-start gap-3 min-w-0 flex-1">
+                            {msg.image_url && (
+                              <img
+                                src={msg.image_url}
+                                alt={msg.name}
+                                className="w-11 h-11 rounded-xl object-cover border border-border flex-shrink-0"
+                              />
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs font-bold text-primary truncate">{msg.name}</p>
+                              <p className="text-[11px] text-secondary line-clamp-2 mt-0.5">
+                                {msg.content || 'Sin contenido'}
+                              </p>
+                              <div className="flex items-center gap-1.5 mt-1.5 text-[10px] font-bold text-accent">
+                                <Clock size={11} />
+                                <span>{scheduleLabel}</span>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1 flex-shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => sendSingleMessage(msg)}
+                              disabled={!isConnected || sendingIds.has(`msg_${msg.id}`)}
+                              className="p-2 rounded-xl text-secondary hover:text-accent hover:bg-accent/10 transition-colors disabled:opacity-40"
+                              title="Enviar ahora a los grupos activos"
+                            >
+                              <Send size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingMessage(msg);
+                                setIsMessageModalOpen(true);
+                              }}
+                              className="p-2 rounded-xl text-secondary hover:text-primary hover:bg-surface-hover transition-colors"
+                              title="Editar publicación"
+                            >
+                              <Edit2 size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setMessageToDeleteId(msg.id)}
+                              className="p-2 rounded-xl text-secondary hover:text-red-500 hover:bg-red-500/10 transition-colors"
+                              title="Eliminar publicación"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Acciones Rápidas del Motor de Envío */}
@@ -2715,6 +2936,41 @@ export const CatalogSettingsPage = () => {
         onClose={() => setIsNemuImportOpen(false)}
         catalogId={catalogId!}
         onSuccess={() => loadCatalog()}
+      />
+
+      {/* Modal Horarios de Secuencia */}
+      <ScheduleSequenceModal
+        isOpen={isScheduleModalOpen}
+        onClose={() => setIsScheduleModalOpen(false)}
+        schedules={catalog?.sequence_schedules || []}
+        onSave={handleSaveSchedules}
+      />
+
+      {/* Modal Crear / Editar Publicación Periódica */}
+      <MessageFormModal
+        isOpen={isMessageModalOpen}
+        onClose={() => {
+          setIsMessageModalOpen(false);
+          setEditingMessage(null);
+        }}
+        onSave={async (form, id, file) => Boolean(await saveMessage(form, id, file))}
+        message={editingMessage}
+        loading={messagesLoading}
+      />
+
+      {/* Confirmar Eliminar Publicación Periódica */}
+      <ConfirmDialog
+        isOpen={!!messageToDeleteId}
+        title="Eliminar Publicación"
+        message="¿Estás seguro de que deseas eliminar esta publicación periódica?"
+        confirmLabel="Eliminar"
+        onConfirm={async () => {
+          if (messageToDeleteId) {
+            await deleteMessage(messageToDeleteId);
+            setMessageToDeleteId(null);
+          }
+        }}
+        onClose={() => setMessageToDeleteId(null)}
       />
 
     </div>

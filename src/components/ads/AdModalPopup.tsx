@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowUpRight, Megaphone, ShoppingBag, X } from 'lucide-react';
 import {
+  formatAdProductPrice,
+  getDisplayAdSubtitle,
   hasSeenModalAdInSession,
   markModalAdSeenInSession,
   trackAdImpression,
@@ -65,6 +67,8 @@ export const AdModalPopup: React.FC<AdModalPopupProps> = ({
   const isWhatsApp = ad.destination_type === 'whatsapp';
   const badgeLabel = (ad.badge_text || 'Patrocinado').trim();
   const ctaLabel = (ad.cta_label || (isWhatsApp ? 'Escribir por WhatsApp' : 'Ver producto')).trim();
+  const livePriceText = formatAdProductPrice(ad);
+  const displaySubtitle = getDisplayAdSubtitle(ad);
 
   const handleClose = () => {
     setIsOpen(false);
@@ -122,8 +126,13 @@ export const AdModalPopup: React.FC<AdModalPopupProps> = ({
           <h3 className="font-display text-base font-bold text-primary leading-snug">
             {ad.title}
           </h3>
-          {ad.subtitle && (
-            <p className="text-xs text-secondary leading-relaxed">{ad.subtitle}</p>
+          {livePriceText && (
+            <p className="text-sm font-bold text-primary tabular-nums leading-tight">
+              {livePriceText}
+            </p>
+          )}
+          {displaySubtitle && (
+            <p className="text-xs text-secondary leading-relaxed">{displaySubtitle}</p>
           )}
         </div>
 

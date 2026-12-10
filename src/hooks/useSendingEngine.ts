@@ -41,7 +41,7 @@ const fetchAppBaseUrl = async (): Promise<string> => {
 };
 
 export const useSendingEngine = (catalogId?: string) => {
-  const { instance } = useEvolution(catalogId);
+  const { instance, isLocalBridgeServer } = useEvolution(catalogId);
   // Set de IDs en proceso — permite enviar productos distintos en paralelo
   // pero bloquea doble clic en el mismo ítem
   const [sendingIds, setSendingIds] = useState<Set<string>>(new Set());
@@ -318,16 +318,24 @@ export const useSendingEngine = (catalogId?: string) => {
 
       const skippedCount = queueItems.length - uniqueItems.length;
       const skippedMsg = skippedCount > 0 ? ` (${skippedCount} duplicados omitidos)` : '';
-      toast.success(`Se han encolado ${uniqueItems.length} mensajes${skippedMsg}. El envío comenzará en breve.`, { id: toastId });
+      const isLocalBridge = isLocalBridgeServer(instance.server_id);
+      toast.success(
+        isLocalBridge
+          ? `Se han encolado ${uniqueItems.length} mensajes${skippedMsg}. El puente local los procesará en segundos.`
+          : `Se han encolado ${uniqueItems.length} mensajes${skippedMsg}. El envío comenzará en breve.`,
+        { id: toastId }
+      );
 
-      // Opcional: Disparar el procesador de inmediato
-      const { data: { session } } = await supabase.auth.getSession();
-      fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/cron-message-sender`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${session?.access_token}`
-        }
-      }).catch(e => console.warn('Error disparando sender manual:', e));
+      // Opcional: Disparar el procesador cloud de inmediato solo si no es puente local
+      if (!isLocalBridge) {
+        const { data: { session } } = await supabase.auth.getSession();
+        fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/cron-message-sender`, {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${session?.access_token}`
+          }
+        }).catch(e => console.warn('Error disparando sender manual:', e));
+      }
 
     } catch (err: any) {
       toast.error('Error al programar envío: ' + err.message, { id: toastId });

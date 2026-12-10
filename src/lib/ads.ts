@@ -1,6 +1,7 @@
 import { supabase } from './supabase';
 import { buildWhatsAppUrl, isSamePhone } from './whatsapp';
 import { optimizeImage, blobToFile } from './imageOptimizer';
+import { formatAmount } from './pricing';
 import type { Ad, AdFormat, AdFormInput, AdPlacement, AdStatus, PromoteProductCandidate } from '../types/ad';
 import type { AuthUser } from '../types/auth';
 import type { PublicCatalog, PublicProduct } from '../types/store';
@@ -192,8 +193,49 @@ export const shouldTrackAdImpression = (adId: string, placement: AdPlacement): b
   }
 };
 
-const ADS_SELECT =
-  'id, title, subtitle, image_url, cta_label, badge_text, format, destination_type, whatsapp_phone, whatsapp_message, product_url, target_catalog_id, target_product_id, show_in_store, show_in_product, show_in_directory, priority, is_active, starts_at, ends_at, impressions_count, clicks_count, created_by, created_at, updated_at';
+export const ADS_SELECT =
+  'id, title, subtitle, image_url, cta_label, badge_text, format, destination_type, whatsapp_phone, whatsapp_message, product_url, target_catalog_id, target_product_id, show_in_store, show_in_product, show_in_directory, priority, is_active, starts_at, ends_at, impressions_count, clicks_count, created_by, created_at, updated_at, target_product:products!target_product_id(price, currency)';
+
+const LEGACY_PRICE_PREFIX_RE = /^\s*\d[\d.,\s]*\s*(?:CUP|USD|MLC|EUR|USDT)\s*·\s*/i;
+
+/** Normaliza una fila de `ads` extrayendo el precio y moneda en vivo del producto vinculado. */
+export const normalizeAdRow = (row: any): Ad => {
+  const rawProduct = Array.isArray(row?.target_product)
+    ? row.target_product[0]
+    : row?.target_product;
+  const { target_product: _ignored, ...rest } = row || {};
+  return {
+    ...(rest as Ad),
+    product_price:
+      rawProduct?.price !== undefined ? rawProduct.price : (rest?.product_price ?? null),
+    product_currency:
+      rawProduct?.currency !== undefined ? rawProduct.currency : (rest?.product_currency ?? null),
+  };
+};
+
+/** Formatea el precio en vivo de un anuncio vinculado a un producto, o null si no aplica. */
+export const formatAdProductPrice = (
+  ad: Pick<Ad, 'product_price' | 'product_currency'>
+): string | null => {
+  if (ad.product_price === null || ad.product_price === undefined) return null;
+  const numeric = Number(ad.product_price);
+  if (!Number.isFinite(numeric)) return null;
+  const currency = (ad.product_currency || 'CUP').trim() || 'CUP';
+  return `${formatAmount(numeric)} ${currency}`;
+};
+
+/** Devuelve el subtítulo para mostrar, limpiando el prefijo legado de precio cuando hay precio en vivo. */
+export const getDisplayAdSubtitle = (
+  ad: Pick<Ad, 'subtitle' | 'product_price' | 'product_currency'>
+): string | null => {
+  const trimmed = ad.subtitle?.trim();
+  if (!trimmed) return null;
+  if (formatAdProductPrice(ad) !== null) {
+    const cleaned = trimmed.replace(LEGACY_PRICE_PREFIX_RE, '').trim();
+    return cleaned || null;
+  }
+  return trimmed;
+};
 
 /**
  * Obtiene los anuncios activos desde Supabase usando caché en memoria con TTL
@@ -237,7 +279,7 @@ export const fetchActiveAds = async (forceRefresh = false): Promise<Ad[]> => {
         return cachedAds ?? [];
       }
 
-      cachedAds = result.data as Ad[];
+      cachedAds = result.data.map(normalizeAdRow);
       cachedAdsAt = Date.now();
       return cachedAds;
     } catch {
@@ -304,18 +346,19 @@ export const uploadAdImage = async (file: File): Promise<string> => {
   return publicUrl;
 };
 
-/** Genera un subtítulo breve por defecto a partir del precio, descripción y tienda de un producto. */
+/** Genera un subtítulo breve por defecto usando el nombre de la tienda (sin precio estático). */
 export const buildDefaultProductAdSubtitle = (
-  product: Pick<PromoteProductCandidate, 'price' | 'currency' | 'description' | 'catalog_name'>
+  product: Pick<PromoteProductCandidate, 'description' | 'catalog_name'>
 ): string | null => {
-  if (product.price !== null && product.price !== undefined) {
-    return `${Number(product.price).toLocaleString()} ${product.currency || 'CUP'} · ${product.catalog_name}`;
+  const catalogName = product.catalog_name?.trim();
+  if (catalogName) {
+    return catalogName;
   }
   const desc = product.description?.trim();
   if (desc) {
     return desc.length > 90 ? `${desc.slice(0, 90).trimEnd()}…` : desc;
   }
-  return `Disponible en ${product.catalog_name}`;
+  return null;
 };
 
 export interface BuildProductAdInputOptions {

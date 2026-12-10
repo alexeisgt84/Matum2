@@ -66,6 +66,12 @@ describe('QuickPromoteProductsModal', () => {
     );
 
     const titleInput = screen.getByDisplayValue('Audífonos Pro');
+    const subtitleInput = screen.getByPlaceholderText(
+      'Ej: Nombre de la tienda o promoción breve...'
+    ) as HTMLTextAreaElement;
+    expect(subtitleInput.value).toBe('Tech Store');
+    expect(screen.getByText('45 USD')).toBeInTheDocument();
+
     fireEvent.change(titleInput, { target: { value: 'Audífonos Pro Edición 2026' } });
 
     fireEvent.click(screen.getByText('Tarjeta In-Feed'));
@@ -79,6 +85,7 @@ describe('QuickPromoteProductsModal', () => {
       [
         expect.objectContaining({
           title: 'Audífonos Pro Edición 2026',
+          subtitle: 'Tech Store',
           format: 'in_feed',
           destination_type: 'product',
           product_url: '/tech-store/p/p1',

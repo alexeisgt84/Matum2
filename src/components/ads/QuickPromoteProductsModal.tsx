@@ -215,6 +215,8 @@ export const QuickPromoteProductsModal: React.FC<QuickPromoteProductsModalProps>
         created_by: user?.id ?? null,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
+        product_price: singleItem.price ?? null,
+        product_currency: singleItem.currency ?? null,
       }
     : null;
 
@@ -340,7 +342,7 @@ export const QuickPromoteProductsModal: React.FC<QuickPromoteProductsModalProps>
 
             <Input
               label="Descripción / Subtítulo"
-              placeholder="Ej: Precio y tienda o promoción breve..."
+              placeholder="Ej: Nombre de la tienda o promoción breve..."
               multiline
               rows={2}
               value={singleSubtitle}
@@ -392,7 +394,7 @@ export const QuickPromoteProductsModal: React.FC<QuickPromoteProductsModalProps>
 
             <Input
               label="Subtítulo común (Opcional)"
-              placeholder="Si lo dejas vacío, cada anuncio mostrará su precio y tienda"
+              placeholder="Si lo dejas vacío, cada anuncio mostrará el nombre de su tienda (el precio se sincroniza automáticamente)"
               value={sharedSubtitle}
               onChange={(e) => setSharedSubtitle(e.target.value)}
             />

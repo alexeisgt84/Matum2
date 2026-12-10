@@ -23,9 +23,26 @@ Deno.serve(async (req) => {
     logInfo('Iniciando disparador de mensajes multi-servidor...');
     const now = new Date();
 
+    // 0. Identificar instancias manejadas por puente local para excluirlas antes del bloqueo
+    const { data: localInstances } = await supabase
+      .from('evolution_instances')
+      .select('catalog_id, name, evolution_servers!inner(is_local_bridge)')
+      .eq('evolution_servers.is_local_bridge', true);
+
+    const localBridgeKeys = new Set<string>();
+    const localBridgeInstanceNames = new Set<string>();
+    for (const inst of localInstances || []) {
+      if (inst.name) {
+        localBridgeKeys.add(`${inst.catalog_id || ''}::${inst.name}`);
+        if (!inst.catalog_id) {
+          localBridgeInstanceNames.add(inst.name);
+        }
+      }
+    }
+
     // 1. Obtener mensajes con JOIN para conocer el servidor y estado de programación
     // Nota: wa_message_queue.instance_name se usa para buscar en evolution_instances
-    const { data: queueItems, error: qError } = await supabase
+    const { data: rawQueueItems, error: qError } = await supabase
       .from('wa_message_queue')
       .select(`
         *,
@@ -37,8 +54,16 @@ Deno.serve(async (req) => {
       .order('scheduled_at', { ascending: true });
 
     if (qError) throw qError;
-    if (!queueItems || queueItems.length === 0) {
-      return new Response(JSON.stringify({ message: "No hay mensajes en cola" }), { headers: { "Content-Type": "application/json" } });
+
+    const queueItems = (rawQueueItems || []).filter((item: any) => {
+      const key = `${item.catalog_id || ''}::${item.instance_name}`;
+      if (localBridgeKeys.has(key)) return false;
+      if (!item.catalog_id && localBridgeInstanceNames.has(item.instance_name)) return false;
+      return true;
+    });
+
+    if (queueItems.length === 0) {
+      return new Response(JSON.stringify({ message: "No hay mensajes en cola para servidores cloud" }), { headers: { "Content-Type": "application/json" } });
     }
 
     logInfo(`Encontrados ${queueItems.length} mensajes pendientes.`);
@@ -112,14 +137,27 @@ Deno.serve(async (req) => {
       
       try {
         // 2. Buscar servidor de la instancia y su estado de conexión
-        const { data: instData, error: instError } = await supabase
+        let instQuery = supabase
           .from('evolution_instances')
-          .select('status, server_id, evolution_servers(url, api_key)')
-          .eq('name', item.instance_name)
-          .single();
+          .select('status, server_id, evolution_servers(url, api_key, is_local_bridge)')
+          .eq('name', item.instance_name);
+
+        if (item.catalog_id) {
+          instQuery = instQuery.eq('catalog_id', item.catalog_id);
+        }
+
+        const { data: instData, error: instError } = await instQuery
+          .limit(1)
+          .maybeSingle();
 
         if (instError || !instData) {
           logError(`No se encontró configuración para la instancia ${item.instance_name}`);
+        }
+
+        // Doble guarda: nunca procesar mensajes de un puente local desde la nube
+        if ((instData as any)?.evolution_servers?.is_local_bridge === true) {
+          logInfo(`Saltando mensaje ${item.id}: pertenece a puente local.`);
+          continue;
         }
 
         // Validar el estado de conexión de la instancia

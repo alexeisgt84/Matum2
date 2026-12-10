@@ -30,6 +30,14 @@ interface EvolutionServer {
   url: string;
   api_key: string;
   capacity_limit: number;
+  is_local_bridge?: boolean;
+  bridge_metadata?: {
+    instance_name?: string;
+    connection_status?: string;
+    profile_name?: string;
+    groups_count?: number;
+    last_heartbeat_at?: string;
+  } | null;
   created_at: string;
   updated_at: string;
 }
@@ -274,9 +282,16 @@ export const EvolutionServersPage = () => {
                       <Server size={20} />
                     </div>
                     <div className="min-w-0">
-                      <h4 className="font-bold text-sm text-primary truncate leading-snug">
-                        {server.name}
-                      </h4>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h4 className="font-bold text-sm text-primary truncate leading-snug">
+                          {server.name}
+                        </h4>
+                        {server.is_local_bridge && (
+                          <span className="text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-accent/15 text-accent">
+                            Puente Local
+                          </span>
+                        )}
+                      </div>
                       <p className="text-[10px] font-mono text-secondary truncate mt-0.5 select-all">
                         {server.url}
                       </p>
@@ -344,7 +359,38 @@ export const EvolutionServersPage = () => {
                   </div>
                 </div>
 
-                {/* Fila de Test de Conexión */}
+                {/* Fila de Test de Conexión / Estado del Puente Local */}
+                {server.is_local_bridge ? (
+                  <div className="border-t border-border/40 pt-3 flex flex-col gap-1.5 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-secondary">
+                        Instancia: <span className="text-primary">{server.bridge_metadata?.instance_name || 'Matum'}</span>
+                      </span>
+                      <span
+                        className={`flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider ${
+                          server.bridge_metadata?.connection_status === 'open'
+                            ? 'text-emerald-500'
+                            : 'text-amber-500'
+                        }`}
+                      >
+                        {server.bridge_metadata?.connection_status === 'open' ? (
+                          <CheckCircle2 size={12} />
+                        ) : (
+                          <AlertCircle size={12} />
+                        )}
+                        {server.bridge_metadata?.connection_status === 'open' ? 'En línea' : 'Desconectado'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-[10px] text-secondary">
+                      <span>{server.bridge_metadata?.groups_count ?? 0} grupos sincronizados</span>
+                      <span>
+                        {server.bridge_metadata?.last_heartbeat_at
+                          ? `Último latido: ${new Date(server.bridge_metadata.last_heartbeat_at).toLocaleString()}`
+                          : 'Sin latido registrado'}
+                      </span>
+                    </div>
+                  </div>
+                ) : (
                 <div className="border-t border-border/40 pt-3 flex flex-col gap-2">
                   <div className="flex justify-between items-center">
                     <button
@@ -398,6 +444,7 @@ export const EvolutionServersPage = () => {
                     </div>
                   )}
                 </div>
+                )}
               </div>
             );
           })

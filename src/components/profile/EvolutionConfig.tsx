@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useEvolution } from '../../hooks/useEvolution';
+import { useProfile } from '../../hooks/useProfile';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
-import { Phone, CheckCircle2, AlertCircle, RefreshCw, QrCode, LogOut, Hash, Copy, Server } from 'lucide-react';
+import { Phone, CheckCircle2, RefreshCw, QrCode, LogOut, Hash, Copy, Server, Cpu, Users } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 
 interface EvolutionConfigProps {
@@ -11,11 +12,31 @@ interface EvolutionConfigProps {
 }
 
 export const EvolutionConfig = ({ catalogId, onConnected }: EvolutionConfigProps) => {
-  const { instance, loading, availableServers, createInstance, getQR, getPairingCode, disconnectInstance, checkStatus } = useEvolution(catalogId);
+  const { profile } = useProfile();
+  const isAdmin = profile?.role === 'admin';
+  const {
+    instance,
+    loading,
+    availableServers,
+    isLocalBridgeServer,
+    createInstance,
+    linkLocalBridgeInstance,
+    getQR,
+    getPairingCode,
+    disconnectInstance,
+    checkStatus
+  } = useEvolution(catalogId);
   const [instanceName, setInstanceName] = useState('');
   const [selectedServerId, setSelectedServerId] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [method, setMethod] = useState<'qr' | 'code'>('qr');
+
+  const localBridgeServer = isAdmin ? availableServers.find((s) => s.is_local_bridge) : undefined;
+  const cloudServers = availableServers.filter((s) => !s.is_local_bridge);
+  const isCurrentLocalBridge = Boolean(instance?.server_id && isLocalBridgeServer(instance.server_id));
+  const currentBridgeMeta = isCurrentLocalBridge
+    ? availableServers.find((s) => s.id === instance?.server_id)?.bridge_metadata
+    : undefined;
 
   // Rastrear si la conexión ocurrió durante esta sesión
   const prevStatusRef = useRef<string | undefined>(instance?.status);
@@ -34,7 +55,7 @@ export const EvolutionConfig = ({ catalogId, onConnected }: EvolutionConfigProps
 
   useEffect(() => {
     let interval: any;
-    if (instance && instance.status !== 'connected') {
+    if (instance && instance.status !== 'connected' && !isCurrentLocalBridge) {
       if (method === 'qr' && !instance.qrcode) {
         getQR();
       }
@@ -43,13 +64,13 @@ export const EvolutionConfig = ({ catalogId, onConnected }: EvolutionConfigProps
       }, 5000);
     }
     return () => clearInterval(interval);
-  }, [instance?.id, instance?.status, method]);
+  }, [instance?.id, instance?.status, method, isCurrentLocalBridge]);
 
   useEffect(() => {
-    if (availableServers.length > 0 && !selectedServerId) {
-      setSelectedServerId(availableServers[0].id);
+    if (cloudServers.length > 0 && !selectedServerId) {
+      setSelectedServerId(cloudServers[0].id);
     }
-  }, [availableServers, selectedServerId]);
+  }, [cloudServers.length, selectedServerId]);
 
   const copyToClipboard = (text: string) => {
     navigator.clipboard.writeText(text);
@@ -57,95 +78,162 @@ export const EvolutionConfig = ({ catalogId, onConnected }: EvolutionConfigProps
   };
 
   if (!instance) {
+    const bridgeMeta = localBridgeServer?.bridge_metadata;
+    const localInstanceName = bridgeMeta?.instance_name || 'Matum';
+    const localIsOpen = bridgeMeta?.connection_status === 'open';
+
     return (
-      <div className="card space-y-4 border-border bg-surface-hover/20">
-        <div className="flex items-center gap-4 mb-2">
-          <div className="p-3 bg-accent/10 text-accent rounded-2xl">
-            <Phone size={28} />
-          </div>
-          <div>
-            <h3 className="text-primary font-bold text-lg mb-0.5">Vincular WhatsApp</h3>
-            <p className="text-secondary text-xs">Elige cómo quieres conectar tu dispositivo</p>
-          </div>
-        </div>
-
-        <div className="space-y-4">
-          <Input
-            label="Nombre de la Instancia"
-            placeholder="Ej: MiWhatsAppSoporte"
-            value={instanceName}
-            onChange={(e) => setInstanceName(e.target.value)}
-            className="bg-surface-hover/40 border-border"
-          />
-
-          <div className="space-y-2">
-            <label className="text-[11px] font-bold uppercase tracking-widest text-secondary px-1 flex items-center gap-2">
-              <Server size={12} /> Seleccionar Servidor
-            </label>
-            <div className="grid grid-cols-1 gap-2">
-              {availableServers.map((server) => (
-                <button
-                  key={server.id}
-                  onClick={() => setSelectedServerId(server.id)}
-                  className={`flex items-center justify-between p-3 rounded-xl border transition-all text-left ${
-                    selectedServerId === server.id
-                      ? 'border-accent bg-accent/5 ring-1 ring-accent'
-                      : 'border-border bg-surface-hover/20 hover:bg-surface-hover/40'
-                  }`}
-                >
-                  <div>
-                    <p className="text-xs font-bold text-primary">{server.name}</p>
-                    <p className="text-[10px] text-secondary">
-                      {server.active_instances} / {server.capacity_limit} instancias
-                    </p>
-                  </div>
-                  {selectedServerId === server.id && (
-                    <CheckCircle2 size={16} className="text-accent" />
-                  )}
-                </button>
-              ))}
-              {availableServers.length === 0 && (
-                <div className="p-3 text-[10px] text-amber-500 bg-amber-500/10 rounded-xl border border-amber-500/20 text-center">
-                  No hay servidores disponibles en este momento.
+      <div className="space-y-4">
+        {isAdmin && localBridgeServer && (
+          <div className="card space-y-4 border-accent/30 bg-accent/5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="p-3 bg-accent/15 text-accent rounded-2xl">
+                  <Cpu size={24} />
                 </div>
-              )}
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-widest text-accent block">
+                    Solo Administrador • Puente Local
+                  </span>
+                  <h3 className="text-primary font-bold text-base">
+                    Evolution Local ({localInstanceName})
+                  </h3>
+                  <p className="text-secondary text-xs">
+                    {bridgeMeta?.profile_name ? `Cuenta: ${bridgeMeta.profile_name} • ` : ''}
+                    {localIsOpen ? 'En línea en tu PC' : 'Desconectado en tu PC'}
+                  </p>
+                </div>
+              </div>
+              <span
+                className={`text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full ${
+                  localIsOpen
+                    ? 'bg-emerald-500/15 text-emerald-500'
+                    : 'bg-amber-500/15 text-amber-500'
+                }`}
+              >
+                {localIsOpen ? 'En línea' : 'Sin conexión'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 text-xs bg-surface/60 p-3 rounded-xl border border-border/50">
+              <div className="flex items-center gap-2 text-secondary">
+                <Users size={14} className="text-accent" />
+                <span>
+                  <strong className="text-primary">{bridgeMeta?.groups_count ?? 0}</strong> grupos sincronizados
+                </span>
+              </div>
+              <div className="text-right text-secondary truncate">
+                {bridgeMeta?.last_heartbeat_at
+                  ? `Latido: ${new Date(bridgeMeta.last_heartbeat_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                  : 'Esperando latido de MatumListener'}
+              </div>
+            </div>
+
+            <Button
+              className="w-full py-4 text-xs font-bold uppercase tracking-widest"
+              onClick={() =>
+                linkLocalBridgeInstance(
+                  localBridgeServer.id,
+                  localInstanceName,
+                  bridgeMeta?.connection_status
+                )
+              }
+              loading={loading}
+            >
+              Vincular instancia local a esta tienda
+            </Button>
+          </div>
+        )}
+
+        <div className="card space-y-4 border-border bg-surface-hover/20">
+          <div className="flex items-center gap-4 mb-2">
+            <div className="p-3 bg-accent/10 text-accent rounded-2xl">
+              <Phone size={28} />
+            </div>
+            <div>
+              <h3 className="text-primary font-bold text-lg mb-0.5">Vincular WhatsApp</h3>
+              <p className="text-secondary text-xs">Elige cómo quieres conectar tu dispositivo</p>
             </div>
           </div>
-        </div>
 
-        <div className="grid grid-cols-2 gap-3 mt-4">
-          <button
-            onClick={() => setMethod('qr')}
-            className={`p-4 rounded-2xl border-2 transition-all flex flex-col items-center gap-2 ${
-              method === 'qr' 
-                ? 'border-accent bg-accent/10 text-accent' 
-                : 'border-border bg-surface-hover/20 text-secondary hover:bg-surface-hover/40'
-            }`}
-          >
-            <QrCode size={24} />
-            <span className="text-[11px] font-bold uppercase tracking-wider">Código QR</span>
-          </button>
-          <button
-            onClick={() => setMethod('code')}
-            className={`p-4 rounded-2xl border-2 transition-all flex flex-col items-center gap-2 ${
-              method === 'code' 
-                ? 'border-accent bg-accent/10 text-accent' 
-                : 'border-border bg-surface-hover/20 text-secondary hover:bg-surface-hover/40'
-            }`}
-          >
-            <Hash size={24} />
-            <span className="text-[11px] font-bold uppercase tracking-wider">Por Código</span>
-          </button>
-        </div>
+          <div className="space-y-4">
+            <Input
+              label="Nombre de la Instancia"
+              placeholder="Ej: MiWhatsAppSoporte"
+              value={instanceName}
+              onChange={(e) => setInstanceName(e.target.value)}
+              className="bg-surface-hover/40 border-border"
+            />
 
-        <Button 
-          className="w-full mt-4 py-6 text-sm font-bold uppercase tracking-widest" 
-          onClick={() => createInstance(instanceName, selectedServerId)}
-          loading={loading}
-          disabled={!instanceName || !selectedServerId}
-        >
-          {method === 'qr' ? 'Generar Código QR' : 'Siguiente Paso'}
-        </Button>
+            <div className="space-y-2">
+              <label className="text-[11px] font-bold uppercase tracking-widest text-secondary px-1 flex items-center gap-2">
+                <Server size={12} /> Seleccionar Servidor
+              </label>
+              <div className="grid grid-cols-1 gap-2">
+                {cloudServers.map((server) => (
+                  <button
+                    key={server.id}
+                    onClick={() => setSelectedServerId(server.id)}
+                    className={`flex items-center justify-between p-3 rounded-xl border transition-all text-left ${
+                      selectedServerId === server.id
+                        ? 'border-accent bg-accent/5 ring-1 ring-accent'
+                        : 'border-border bg-surface-hover/20 hover:bg-surface-hover/40'
+                    }`}
+                  >
+                    <div>
+                      <p className="text-xs font-bold text-primary">{server.name}</p>
+                      <p className="text-[10px] text-secondary">
+                        {server.active_instances} / {server.capacity_limit} instancias
+                      </p>
+                    </div>
+                    {selectedServerId === server.id && (
+                      <CheckCircle2 size={16} className="text-accent" />
+                    )}
+                  </button>
+                ))}
+                {cloudServers.length === 0 && (
+                  <div className="p-3 text-[10px] text-amber-500 bg-amber-500/10 rounded-xl border border-amber-500/20 text-center">
+                    No hay servidores cloud disponibles en este momento.
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 mt-4">
+            <button
+              onClick={() => setMethod('qr')}
+              className={`p-4 rounded-2xl border-2 transition-all flex flex-col items-center gap-2 ${
+                method === 'qr' 
+                  ? 'border-accent bg-accent/10 text-accent' 
+                  : 'border-border bg-surface-hover/20 text-secondary hover:bg-surface-hover/40'
+              }`}
+            >
+              <QrCode size={24} />
+              <span className="text-[11px] font-bold uppercase tracking-wider">Código QR</span>
+            </button>
+            <button
+              onClick={() => setMethod('code')}
+              className={`p-4 rounded-2xl border-2 transition-all flex flex-col items-center gap-2 ${
+                method === 'code' 
+                  ? 'border-accent bg-accent/10 text-accent' 
+                  : 'border-border bg-surface-hover/20 text-secondary hover:bg-surface-hover/40'
+              }`}
+            >
+              <Hash size={24} />
+              <span className="text-[11px] font-bold uppercase tracking-wider">Por Código</span>
+            </button>
+          </div>
+
+          <Button 
+            className="w-full mt-4 py-6 text-sm font-bold uppercase tracking-widest" 
+            onClick={() => createInstance(instanceName, selectedServerId)}
+            loading={loading}
+            disabled={!instanceName || !selectedServerId}
+          >
+            {method === 'qr' ? 'Generar Código QR' : 'Siguiente Paso'}
+          </Button>
+        </div>
       </div>
     );
   }
@@ -162,7 +250,14 @@ export const EvolutionConfig = ({ catalogId, onConnected }: EvolutionConfigProps
             <Phone size={28} />
           </div>
           <div>
-            <h3 className="text-primary font-bold text-lg uppercase tracking-tight">{instance.name}</h3>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h3 className="text-primary font-bold text-lg uppercase tracking-tight">{instance.name}</h3>
+              {isCurrentLocalBridge && (
+                <span className="text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-accent/15 text-accent">
+                  Puente Local • MatumListener
+                </span>
+              )}
+            </div>
             <div className="flex items-center gap-2 mt-1">
               <div className={`w-2 h-2 rounded-full ${
                 instance.status === 'connected' ? 'bg-[var(--accent)] animate-pulse' : 'bg-amber-500 animate-bounce'
@@ -185,7 +280,16 @@ export const EvolutionConfig = ({ catalogId, onConnected }: EvolutionConfigProps
         </button>
       </div>
 
-      {instance.status !== 'connected' && (
+      {instance.status !== 'connected' && isCurrentLocalBridge && (
+        <div className="p-5 bg-amber-500/10 rounded-2xl border border-amber-500/20 text-xs text-amber-500 space-y-1">
+          <p className="font-bold">Puente local en espera de conexión</p>
+          <p className="text-secondary leading-relaxed">
+            Esta tienda está vinculada a tu instancia local <strong className="text-primary">{instance.name}</strong>. Asegúrate de que Evolution API y MatumListener estén corriendo en tu PC y pulsa el botón de actualizar para sincronizar el estado.
+          </p>
+        </div>
+      )}
+
+      {instance.status !== 'connected' && !isCurrentLocalBridge && (
         <div className="space-y-6 py-2">
           {method === 'qr' ? (
             <div className="flex flex-col items-center gap-6">
@@ -277,8 +381,18 @@ export const EvolutionConfig = ({ catalogId, onConnected }: EvolutionConfigProps
              <CheckCircle2 size={120} />
           </div>
           <p className="text-xs text-accent leading-relaxed font-medium relative z-10">
-            Tu cuenta está vinculada y lista para la acción. Los envíos automáticos y catálogos están habilitados para esta instancia.
+            {isCurrentLocalBridge
+              ? 'Tu tienda está conectada mediante el puente local (Evolution API + MatumListener). No requiere código QR: las publicaciones programadas saldrán automáticamente desde tu PC.'
+              : 'Tu cuenta está vinculada y lista para la acción. Los envíos automáticos y catálogos están habilitados para esta instancia.'}
           </p>
+          {isCurrentLocalBridge && currentBridgeMeta && (
+            <p className="text-[10px] text-secondary mt-2 relative z-10">
+              {currentBridgeMeta.groups_count ?? 0} grupos sincronizados
+              {currentBridgeMeta.last_heartbeat_at
+                ? ` • Último latido: ${new Date(currentBridgeMeta.last_heartbeat_at).toLocaleString()}`
+                : ''}
+            </p>
+          )}
         </div>
       )}
 
@@ -288,7 +402,7 @@ export const EvolutionConfig = ({ catalogId, onConnected }: EvolutionConfigProps
         className="w-full py-4 text-[10px] font-bold uppercase tracking-widest text-red-500/50 hover:text-red-500 hover:bg-red-500/5 rounded-2xl transition-all flex items-center justify-center gap-2 border border-transparent hover:border-red-500/10"
       >
         <LogOut size={14} />
-        Desconectar Instancia
+        {isCurrentLocalBridge ? 'Desvincular de esta tienda (no cierra WhatsApp)' : 'Desconectar Instancia'}
       </button>
     </div>
   );

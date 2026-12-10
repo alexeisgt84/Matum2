@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowUpRight, ChevronLeft, ChevronRight, Megaphone, ShoppingBag } from 'lucide-react';
-import { trackAdImpression } from '../../lib/ads';
+import { formatAdProductPrice, getDisplayAdSubtitle, trackAdImpression } from '../../lib/ads';
 import { WhatsAppIcon } from '../store/SocialIcons';
 import { executeAdAction } from './adNavigation';
 import type { Ad, AdPlacement } from '../../types/ad';
@@ -76,6 +76,8 @@ export const AdBannerCarousel: React.FC<AdBannerCarouselProps> = ({
   const isWhatsApp = activeAd.destination_type === 'whatsapp';
   const badgeLabel = (activeAd.badge_text || 'Patrocinado').trim();
   const ctaLabel = (activeAd.cta_label || (isWhatsApp ? 'Escribir' : 'Ver producto')).trim();
+  const livePriceText = formatAdProductPrice(activeAd);
+  const displaySubtitle = getDisplayAdSubtitle(activeAd);
 
   const handleClick = () => {
     if (preview) return;
@@ -136,9 +138,15 @@ export const AdBannerCarousel: React.FC<AdBannerCarouselProps> = ({
               {activeAd.title}
             </h3>
 
-            {activeAd.subtitle && (
+            {livePriceText && (
+              <p className="text-xs sm:text-sm font-bold text-primary tabular-nums leading-tight">
+                {livePriceText}
+              </p>
+            )}
+
+            {displaySubtitle && (
               <p className="text-[11px] sm:text-xs text-secondary leading-snug line-clamp-2">
-                {activeAd.subtitle}
+                {displaySubtitle}
               </p>
             )}
           </div>

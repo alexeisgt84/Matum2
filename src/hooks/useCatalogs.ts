@@ -346,6 +346,10 @@ export const useCatalogs = () => {
       if (form.display_currency !== undefined) updateData.display_currency = form.display_currency;
       if (form.min_order_amount !== undefined) updateData.min_order_amount = form.min_order_amount;
       if (form.min_order_currency !== undefined) updateData.min_order_currency = form.min_order_currency;
+      if (form.enable_crypto_payments !== undefined) updateData.enable_crypto_payments = form.enable_crypto_payments;
+      if (form.bep20_wallet_address !== undefined) {
+        updateData.bep20_wallet_address = form.bep20_wallet_address ? form.bep20_wallet_address.trim() : null;
+      }
       if (form.catalog_type !== undefined) updateData.catalog_type = form.catalog_type;
 
       const { error } = await supabase.from('catalogs').update(updateData).eq('id', id);

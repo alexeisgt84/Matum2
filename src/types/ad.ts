@@ -32,6 +32,8 @@ export interface Ad {
   created_by: string | null;
   created_at: string;
   updated_at: string;
+  product_price?: number | null;
+  product_currency?: string | null;
 }
 
 export interface AdFormInput {

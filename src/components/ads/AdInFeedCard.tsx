@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowUpRight, Megaphone, ShoppingBag } from 'lucide-react';
-import { trackAdImpression } from '../../lib/ads';
+import { formatAdProductPrice, getDisplayAdSubtitle, trackAdImpression } from '../../lib/ads';
 import { WhatsAppIcon } from '../store/SocialIcons';
 import { executeAdAction } from './adNavigation';
 import type { Ad, AdPlacement } from '../../types/ad';
@@ -59,6 +59,8 @@ export const AdInFeedCard: React.FC<AdInFeedCardProps> = ({
   const isWhatsApp = ad.destination_type === 'whatsapp';
   const badgeLabel = (ad.badge_text || 'Patrocinado').trim();
   const ctaLabel = (ad.cta_label || (isWhatsApp ? 'Escribir' : 'Ver producto')).trim();
+  const livePriceText = formatAdProductPrice(ad);
+  const displaySubtitle = getDisplayAdSubtitle(ad);
 
   const handleClick = () => {
     if (preview) return;
@@ -103,8 +105,13 @@ export const AdInFeedCard: React.FC<AdInFeedCardProps> = ({
           <h3 className="text-sm font-bold text-primary leading-tight line-clamp-1">
             {ad.title}
           </h3>
-          {ad.subtitle && (
-            <p className="text-xs text-secondary leading-snug line-clamp-1">{ad.subtitle}</p>
+          {livePriceText && (
+            <p className="text-xs font-bold text-primary tabular-nums leading-tight">
+              {livePriceText}
+            </p>
+          )}
+          {displaySubtitle && (
+            <p className="text-xs text-secondary leading-snug line-clamp-1">{displaySubtitle}</p>
           )}
         </div>
 
@@ -165,9 +172,14 @@ export const AdInFeedCard: React.FC<AdInFeedCardProps> = ({
           <h3 className="text-xs font-semibold text-primary leading-snug line-clamp-2">
             {ad.title}
           </h3>
-          {ad.subtitle && (
+          {livePriceText && (
+            <p className="text-xs font-bold text-primary tabular-nums leading-tight">
+              {livePriceText}
+            </p>
+          )}
+          {displaySubtitle && (
             <p className="text-[11px] text-secondary leading-snug line-clamp-2">
-              {ad.subtitle}
+              {displaySubtitle}
             </p>
           )}
         </div>

@@ -6,7 +6,10 @@ import {
   computeAdCtr,
   fetchPromotedProductIdsForCatalog,
   filterAdsForPlacement,
+  formatAdProductPrice,
+  getDisplayAdSubtitle,
   isAdCurrentlyActive,
+  normalizeAdRow,
   resolveAdStatus,
   shouldShowAdsForContext,
 } from '../ads';
@@ -241,14 +244,15 @@ describe('lib/ads - visibilidad, programación, destinos y métricas', () => {
       is_public: true,
     };
 
-    it('genera subtítulo por defecto con precio y tienda, o descripción / fallback', () => {
-      expect(buildDefaultProductAdSubtitle(sampleCandidate)).toContain('Hogar Habana');
-      expect(buildDefaultProductAdSubtitle(sampleCandidate)).toContain('CUP');
+    it('genera subtítulo por defecto solo con el nombre de la tienda, o descripción / null como fallback', () => {
+      expect(buildDefaultProductAdSubtitle(sampleCandidate)).toBe('Hogar Habana');
+      expect(buildDefaultProductAdSubtitle(sampleCandidate)).not.toContain('CUP');
+      expect(buildDefaultProductAdSubtitle(sampleCandidate)).not.toContain('2,500');
 
       expect(
         buildDefaultProductAdSubtitle({
           ...sampleCandidate,
-          price: null,
+          catalog_name: '   ',
           description: 'Producto artesanal hecho a mano',
         })
       ).toBe('Producto artesanal hecho a mano');
@@ -256,10 +260,42 @@ describe('lib/ads - visibilidad, programación, destinos y métricas', () => {
       expect(
         buildDefaultProductAdSubtitle({
           ...sampleCandidate,
-          price: null,
+          catalog_name: '',
           description: null,
         })
-      ).toBe('Disponible en Hogar Habana');
+      ).toBeNull();
+    });
+
+    it('normaliza el precio en vivo desde target_product (objeto o arreglo) y limpia prefijos legados', () => {
+      const normalizedFromObject = normalizeAdRow({
+        ...createSampleAd({ destination_type: 'product', target_product_id: 'prod-10' }),
+        subtitle: '2,500 CUP · Hogar Habana',
+        target_product: { price: 3100, currency: 'CUP' },
+      });
+      expect(normalizedFromObject.product_price).toBe(3100);
+      expect(normalizedFromObject.product_currency).toBe('CUP');
+      expect('target_product' in normalizedFromObject).toBe(false);
+      expect(formatAdProductPrice(normalizedFromObject)).toContain('3');
+      expect(formatAdProductPrice(normalizedFromObject)).toContain('CUP');
+      expect(getDisplayAdSubtitle(normalizedFromObject)).toBe('Hogar Habana');
+
+      const normalizedFromArray = normalizeAdRow({
+        ...createSampleAd({ destination_type: 'product', target_product_id: 'prod-11' }),
+        subtitle: '45 USD · Tech Store',
+        target_product: [{ price: 60, currency: 'USD' }],
+      });
+      expect(normalizedFromArray.product_price).toBe(60);
+      expect(normalizedFromArray.product_currency).toBe('USD');
+      expect(formatAdProductPrice(normalizedFromArray)).toBe('60 USD');
+      expect(getDisplayAdSubtitle(normalizedFromArray)).toBe('Tech Store');
+
+      const withoutLivePrice = createSampleAd({
+        subtitle: '2,500 CUP · Hogar Habana',
+        product_price: null,
+        product_currency: null,
+      });
+      expect(formatAdProductPrice(withoutLivePrice)).toBeNull();
+      expect(getDisplayAdSubtitle(withoutLivePrice)).toBe('2,500 CUP · Hogar Habana');
     });
 
     it('construye AdFormInput apuntando al producto en /slug/p/id', () => {

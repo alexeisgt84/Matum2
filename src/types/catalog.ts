@@ -51,6 +51,8 @@ export interface Catalog {
   display_currency?: 'original' | 'usd' | 'cup' | 'both';
   min_order_amount?: number;
   min_order_currency?: string;
+  enable_crypto_payments?: boolean;
+  bep20_wallet_address?: string | null;
   enable_affiliates?: boolean;
   commission_type?: 'percentage' | 'fixed';
   commission_value?: number;
@@ -103,6 +105,8 @@ export interface CatalogForm {
   display_currency?: 'original' | 'usd' | 'cup' | 'both';
   min_order_amount?: number;
   min_order_currency?: string;
+  enable_crypto_payments?: boolean;
+  bep20_wallet_address?: string | null;
   enable_affiliates?: boolean;
   commission_type?: 'percentage' | 'fixed';
   commission_value?: number;

@@ -233,4 +233,77 @@ describe('Componentes de Anuncios', () => {
       globalThis.IntersectionObserver = originalIO;
     }
   });
+
+  it('muestra el precio en vivo actualizado y elimina el prefijo de precio legado del subtítulo en los 4 formatos', () => {
+    vi.useFakeTimers();
+
+    const productAd = makeAd({
+      id: 'ad-live-price',
+      title: 'Cafetera Espresso',
+      subtitle: '1,200 CUP · Tienda Central',
+      destination_type: 'product',
+      whatsapp_phone: null,
+      product_url: '/tienda-central/p/p-1',
+      target_product_id: 'p-1',
+      product_price: 1850,
+      product_currency: 'CUP',
+      cta_label: 'Ver producto',
+    });
+
+    const { unmount: unmountGrid } = render(
+      <MemoryRouter>
+        <AdInFeedCard ad={{ ...productAd, format: 'in_feed' }} placement="store" variant="grid" />
+      </MemoryRouter>
+    );
+    expect(screen.getByText(/1[.,\s]?850 CUP/)).toBeInTheDocument();
+    expect(screen.getByText('Tienda Central')).toBeInTheDocument();
+    expect(screen.queryByText(/1,200 CUP/)).not.toBeInTheDocument();
+    unmountGrid();
+
+    const { unmount: unmountDir } = render(
+      <MemoryRouter>
+        <AdInFeedCard
+          ad={{ ...productAd, format: 'in_feed' }}
+          placement="directory"
+          variant="directory"
+        />
+      </MemoryRouter>
+    );
+    expect(screen.getByText(/1[.,\s]?850 CUP/)).toBeInTheDocument();
+    expect(screen.getByText('Tienda Central')).toBeInTheDocument();
+    expect(screen.queryByText(/1,200 CUP/)).not.toBeInTheDocument();
+    unmountDir();
+
+    const { unmount: unmountBanner } = render(
+      <MemoryRouter>
+        <AdBannerCarousel ads={[productAd]} placement="store" />
+      </MemoryRouter>
+    );
+    expect(screen.getByText(/1[.,\s]?850 CUP/)).toBeInTheDocument();
+    expect(screen.getByText('Tienda Central')).toBeInTheDocument();
+    expect(screen.queryByText(/1,200 CUP/)).not.toBeInTheDocument();
+    unmountBanner();
+
+    const { unmount: unmountVert } = render(
+      <MemoryRouter>
+        <AdVerticalRail ads={[{ ...productAd, format: 'vertical' }]} placement="store" />
+      </MemoryRouter>
+    );
+    expect(screen.getByText(/1[.,\s]?850 CUP/)).toBeInTheDocument();
+    expect(screen.getByText('Tienda Central')).toBeInTheDocument();
+    expect(screen.queryByText(/1,200 CUP/)).not.toBeInTheDocument();
+    unmountVert();
+
+    render(
+      <MemoryRouter>
+        <AdModalPopup ad={{ ...productAd, format: 'modal' }} placement="store" delayMs={100} />
+      </MemoryRouter>
+    );
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
+    expect(screen.getByText(/1[.,\s]?850 CUP/)).toBeInTheDocument();
+    expect(screen.getByText('Tienda Central')).toBeInTheDocument();
+    expect(screen.queryByText(/1,200 CUP/)).not.toBeInTheDocument();
+  });
 });

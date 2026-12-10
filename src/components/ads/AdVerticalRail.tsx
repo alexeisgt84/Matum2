@@ -7,7 +7,7 @@ import {
   Megaphone,
   ShoppingBag,
 } from 'lucide-react';
-import { trackAdImpression } from '../../lib/ads';
+import { formatAdProductPrice, getDisplayAdSubtitle, trackAdImpression } from '../../lib/ads';
 import { WhatsAppIcon } from '../store/SocialIcons';
 import { executeAdAction } from './adNavigation';
 import type { Ad, AdPlacement } from '../../types/ad';
@@ -72,6 +72,8 @@ const AdVerticalCard: React.FC<AdVerticalCardProps> = ({
   const isWhatsApp = ad.destination_type === 'whatsapp';
   const badgeLabel = (ad.badge_text || 'Patrocinado').trim();
   const ctaLabel = (ad.cta_label || (isWhatsApp ? 'Escribir' : 'Ver producto')).trim();
+  const livePriceText = formatAdProductPrice(ad);
+  const displaySubtitle = getDisplayAdSubtitle(ad);
 
   const handleClick = () => {
     if (preview) return;
@@ -121,9 +123,14 @@ const AdVerticalCard: React.FC<AdVerticalCardProps> = ({
           <h3 className="text-xs font-bold text-white leading-snug line-clamp-2 drop-shadow-sm">
             {ad.title}
           </h3>
-          {ad.subtitle && (
+          {livePriceText && (
+            <p className="text-[11px] font-extrabold text-white tabular-nums leading-tight drop-shadow-sm">
+              {livePriceText}
+            </p>
+          )}
+          {displaySubtitle && (
             <p className="text-[10px] text-white/80 leading-tight line-clamp-1">
-              {ad.subtitle}
+              {displaySubtitle}
             </p>
           )}
         </div>

@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { toast } from 'react-hot-toast';
 import { supabase } from '../lib/supabase';
-import { clearActiveAdsCache } from '../lib/ads';
+import { ADS_SELECT, clearActiveAdsCache, normalizeAdRow } from '../lib/ads';
 import type { Ad, AdFormInput } from '../types/ad';
 
 const MIGRATION_HINT =
@@ -46,12 +46,12 @@ export const useAdminAdStore = create<AdminAdState>((set, get) => ({
     try {
       const { data, error } = await supabase
         .from('ads')
-        .select('*')
+        .select(ADS_SELECT)
         .order('priority', { ascending: false })
         .order('created_at', { ascending: false });
 
       if (error) throw error;
-      set({ ads: (data || []) as Ad[], loading: false });
+      set({ ads: (data || []).map(normalizeAdRow), loading: false });
     } catch (err: any) {
       const msg = formatAdSupabaseError(err, 'No se pudieron cargar los anuncios');
       set({ error: msg, loading: false });
@@ -68,12 +68,12 @@ export const useAdminAdStore = create<AdminAdState>((set, get) => ({
       const { data, error } = await supabase
         .from('ads')
         .insert([payload])
-        .select('*')
+        .select(ADS_SELECT)
         .single();
 
       if (error) throw error;
 
-      const created = data as Ad;
+      const created = normalizeAdRow(data);
       clearActiveAdsCache();
       set({
         ads: [created, ...get().ads].sort(
@@ -104,11 +104,11 @@ export const useAdminAdStore = create<AdminAdState>((set, get) => ({
       const { data, error } = await supabase
         .from('ads')
         .insert(payloads)
-        .select('*');
+        .select(ADS_SELECT);
 
       if (error) throw error;
 
-      const created = (data || []) as Ad[];
+      const created = (data || []).map(normalizeAdRow);
       clearActiveAdsCache();
       set({
         ads: [...created, ...get().ads].sort(
@@ -139,12 +139,12 @@ export const useAdminAdStore = create<AdminAdState>((set, get) => ({
         .from('ads')
         .update(input)
         .eq('id', id)
-        .select('*')
+        .select(ADS_SELECT)
         .single();
 
       if (error) throw error;
 
-      const updated = data as Ad;
+      const updated = normalizeAdRow(data);
       clearActiveAdsCache();
       set({
         ads: get()
@@ -172,12 +172,12 @@ export const useAdminAdStore = create<AdminAdState>((set, get) => ({
         .from('ads')
         .update({ is_active: isActive })
         .eq('id', id)
-        .select('*')
+        .select(ADS_SELECT)
         .single();
 
       if (error) throw error;
 
-      const updated = data as Ad;
+      const updated = normalizeAdRow(data);
       clearActiveAdsCache();
       set({
         ads: get().ads.map((item) => (item.id === id ? updated : item)),

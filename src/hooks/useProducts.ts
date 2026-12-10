@@ -15,6 +15,7 @@ import {
 import { matchesSearchTerms, buildSupabaseSearchFilter } from '../lib/searchTerms';
 import { normalizeProductBadges } from '../constants/productBadges';
 import { isTransientAuthError } from '../lib/authHelpers';
+import { clearActiveAdsCache } from '../lib/ads';
 
 function filterAndSortCachedProducts(
   allProducts: Product[],
@@ -378,6 +379,7 @@ export const useProducts = (
         }
 
         setProducts((prev) => prev.map((p) => (p.id === id ? result! : p)));
+        clearActiveAdsCache();
       } else {
         const { data, error } = await supabase
           .from('products')

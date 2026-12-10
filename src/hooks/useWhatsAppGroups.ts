@@ -2,6 +2,7 @@ import { useState, useCallback } from 'react';
 import { supabase } from '../lib/supabase';
 import type { WhatsAppGroup, EvolutionGroup } from '../types/whatsappGroup';
 import { useEvolution } from './useEvolution';
+import { useEvolutionStore } from '../store/evolutionStore';
 import { useAuthStore } from '../store/authStore';
 import { toast } from 'react-hot-toast';
 import { callEvolutionProxy } from '../lib/api';
@@ -92,17 +93,54 @@ export const useWhatsAppGroups = (catalogId?: string) => {
     setLoading(true);
     setFetchError(null);
     try {
-      console.log('Fetching groups from Evolution Proxy for:', instance.name);
+      let servers = useEvolutionStore.getState().availableServers;
+      if (!servers || servers.length === 0) {
+        const { data: freshServers } = await supabase.from('available_evolution_servers').select('*');
+        if (freshServers) {
+          servers = freshServers;
+          useEvolutionStore.getState().setAvailableServers(freshServers);
+        }
+      }
+      const targetServer = servers.find((s) => s.id === instance.server_id);
+      let groups: EvolutionGroup[] = [];
 
-      const data = await callEvolutionProxy(
-        instance.server_id,
-        `/group/fetchAllGroups/${instance.name}?getParticipants=false`,
-        'GET',
-        null,
-        null
-      );
+      if (targetServer?.is_local_bridge) {
+        const { data: bridgeGroups, error: bgError } = await supabase
+          .from('evolution_bridge_groups')
+          .select('group_jid, subject, size')
+          .eq('server_id', instance.server_id)
+          .eq('instance_name', instance.name)
+          .order('subject', { ascending: true });
 
-      const groups = Array.isArray(data) ? data : data.groups || [];
+        if (bgError) throw bgError;
+
+        if (!bridgeGroups || bridgeGroups.length === 0) {
+          const msg = 'Aún no se han sincronizado grupos desde el puente local (MatumListener). Verifica que MatumListener esté ejecutándose en tu PC.';
+          setFetchError(msg);
+          toast.error(msg, { duration: 7000 });
+          const cachedGroups = instanceCache?.groups || [];
+          setAvailableGroups(cachedGroups);
+          return cachedGroups;
+        }
+
+        groups = bridgeGroups.map((g: any) => ({
+          id: g.group_jid,
+          subject: g.subject,
+          size: g.size || 0,
+        }));
+      } else {
+        console.log('Fetching groups from Evolution Proxy for:', instance.name);
+
+        const data = await callEvolutionProxy(
+          instance.server_id,
+          `/group/fetchAllGroups/${instance.name}?getParticipants=false`,
+          'GET',
+          null,
+          null
+        );
+
+        groups = Array.isArray(data) ? data : data.groups || [];
+      }
 
       const newCache = { ...cache, [instance.name]: { groups, timestamp: Date.now() } };
       setGroupsCache(newCache);
@@ -138,7 +176,7 @@ export const useWhatsAppGroups = (catalogId?: string) => {
               is_active: true,
             },
           ],
-          { onConflict: 'user_id,group_jid' }
+          { onConflict: 'user_id,catalog_id,group_jid' }
         );
 
       if (error) throw error;

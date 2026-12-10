@@ -13,3 +13,12 @@ entrypoint = "./functions/admin-user-management/index.ts"
 [functions.send-verification-otp]
 verify_jwt = false
 
+[functions.create-crypto-order]
+verify_jwt = false
+
+[functions.get-order-status]
+verify_jwt = false
+
+[functions.check-payments]
+verify_jwt = false
+

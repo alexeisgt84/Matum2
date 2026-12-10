@@ -60,6 +60,13 @@ import { StoreToolbar } from '../../components/store/StoreToolbar';
 import { CategoryRail, type CategorySelection } from '../../components/store/CategoryRail';
 import { ProductCard, ProductGridSkeleton } from '../../components/store/ProductCard';
 import { CartFab, CartSheet, type MinOrderState } from '../../components/store/Cart';
+import { CryptoPaymentModal } from '../../components/store/CryptoPaymentModal';
+import {
+  createCryptoOrder,
+  isCryptoPaymentsFlagEnabled,
+  type CryptoOrderSession,
+} from '../../lib/cryptoPayments';
+import { isValidBep20Address } from '../../lib/cryptoValidation';
 import { ProductQuickView } from '../../components/store/ProductQuickView';
 import { StoreFooter } from '../../components/store/StoreFooter';
 import { CatalogInactiveView } from '../../components/store/CatalogInactiveView';
@@ -87,7 +94,7 @@ export interface PublicCatalogPageProps {
 }
 
 const CATALOG_SELECT =
-  'id, slug, name, slogan, description, user_id, is_active, is_public, inactive_reason, reopen_at, logo_url, cover_url, primary_color, background_color, surface_color, text_color, title_color, follow_code, footer_address, footer_phone, footer_email, footer_schedule, footer_instagram, footer_facebook, min_order_amount, min_order_currency, usd_to_cup_rate, cup_to_usd_rate, display_currency, share_template, enable_affiliates, commission_type, commission_value, min_payout_amount, catalog_type, is_blocked, blocked_reason';
+  'id, slug, name, slogan, description, user_id, is_active, is_public, inactive_reason, reopen_at, logo_url, cover_url, primary_color, background_color, surface_color, text_color, title_color, follow_code, footer_address, footer_phone, footer_email, footer_schedule, footer_instagram, footer_facebook, min_order_amount, min_order_currency, enable_crypto_payments, bep20_wallet_address, usd_to_cup_rate, cup_to_usd_rate, display_currency, share_template, enable_affiliates, commission_type, commission_value, min_payout_amount, catalog_type, is_blocked, blocked_reason';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -203,6 +210,10 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
 
   // Formulario de envío del cliente (recordado en el dispositivo)
   const [isCustomerFormOpen, setIsCustomerFormOpen] = useState(false);
+  const [checkoutMode, setCheckoutMode] = useState<'whatsapp' | 'crypto'>('whatsapp');
+  const [activeCryptoOrder, setActiveCryptoOrder] = useState<CryptoOrderSession | null>(null);
+  const [isCryptoModalOpen, setIsCryptoModalOpen] = useState(false);
+  const [isCreatingCryptoOrder, setIsCreatingCryptoOrder] = useState(false);
   const [customerName, setCustomerName] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem('matum_buyer_info') || '{}');
@@ -953,13 +964,53 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
 
   const isMinAmountMet = !minOrder || minOrder.met;
 
-  const handleOpenCustomerForm = () => {
+  const canUseCryptoCheckout = useMemo(
+    () =>
+      isCryptoPaymentsFlagEnabled() &&
+      Boolean(catalog?.enable_crypto_payments) &&
+      isValidBep20Address(catalog?.bep20_wallet_address),
+    [catalog?.enable_crypto_payments, catalog?.bep20_wallet_address]
+  );
+
+  // Restaurar orden USDT pendiente si el usuario recarga la página
+  useEffect(() => {
+    if (!catalog?.id) return;
+    try {
+      const raw = localStorage.getItem(`matum_crypto_order_${catalog.id}`);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as CryptoOrderSession;
+      if (parsed?.order_id && parsed?.access_token && Date.parse(parsed.expires_at) > Date.now()) {
+        setActiveCryptoOrder(parsed);
+      } else {
+        localStorage.removeItem(`matum_crypto_order_${catalog.id}`);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [catalog?.id]);
+
+  const handleOpenCustomerForm = (mode: 'whatsapp' | 'crypto' = 'whatsapp') => {
     if (minOrder && !minOrder.met) {
       toast.error(
         `El monto mínimo de pedido es de ${formatAmount(minOrder.amount)} ${minOrder.currency}. Te faltan ${formatAmount(minOrder.missing)} ${minOrder.currency}.`
       );
       return;
     }
+    if (mode === 'crypto') {
+      const missingPrice = cart.find(
+        (item) =>
+          item.product.price === null ||
+          item.product.price === undefined ||
+          Number(item.product.price) <= 0
+      );
+      if (missingPrice) {
+        toast.error(
+          `El producto "${missingPrice.product.name}" requiere consultar precio. Usa WhatsApp para este pedido.`
+        );
+        return;
+      }
+    }
+    setCheckoutMode(mode);
     setIsCustomerFormOpen(true);
   };
 
@@ -1271,6 +1322,87 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
     setIsDifferentRecipient(false);
     setDeliveryName('');
     setDeliveryPhone('');
+  };
+
+  // Crear orden de pago USDT (BEP-20) sin afectar el flujo de WhatsApp
+  const handleStartCryptoOrder = async (
+    name: string,
+    address: string,
+    phone: string,
+    differentRecipient: boolean,
+    recipientName: string,
+    recipientPhone: string
+  ) => {
+    if (cart.length === 0 || !catalog) return;
+    setIsCreatingCryptoOrder(true);
+    try {
+      const orderSession = await createCryptoOrder({
+        catalog_id: catalog.id,
+        items: cart.map((item) => ({
+          product_id: item.product.id,
+          quantity: item.quantity,
+        })),
+        customer_info: {
+          name: name.trim(),
+          address: address.trim(),
+          phone: phone.trim(),
+          differentRecipient,
+          recipientName: recipientName.trim(),
+          recipientPhone: recipientPhone.trim(),
+        },
+      });
+
+      try {
+        localStorage.setItem(
+          'matum_buyer_info',
+          JSON.stringify({ name: name.trim(), address: address.trim(), phone: phone.trim() })
+        );
+        localStorage.setItem(`matum_crypto_order_${catalog.id}`, JSON.stringify(orderSession));
+      } catch {
+        // ignore storage errors
+      }
+
+      setActiveCryptoOrder(orderSession);
+      setIsCryptoModalOpen(true);
+      clearCart();
+      setIsCartOpen(false);
+      setIsCustomerFormOpen(false);
+      setIsDifferentRecipient(false);
+      setDeliveryName('');
+      setDeliveryPhone('');
+    } catch (err: any) {
+      toast.error(err?.message || 'No se pudo iniciar el pago con USDT');
+    } finally {
+      setIsCreatingCryptoOrder(false);
+    }
+  };
+
+  const handlePaidCryptoWhatsApp = (
+    orderRef: string,
+    uniqueAmount: number,
+    txHash?: string | null
+  ) => {
+    if (!catalog) return;
+    let msg = `✅ *Pedido Pagado en USDT (BEP-20)*\n`;
+    msg += `━━━━━━━━━━━━━━━━━━━━\n`;
+    msg += `*Tienda:* ${catalog.name}\n`;
+    msg += `*Referencia:* ${orderRef}\n`;
+    msg += `*Monto pagado:* ${uniqueAmount} USDT\n`;
+    if (txHash) {
+      msg += `*Tx Hash:* ${txHash}\n`;
+    }
+    if (customerName) {
+      msg += `*Cliente:* ${customerName}\n`;
+    }
+    if (customerAddress) {
+      msg += `*Dirección:* ${customerAddress}\n`;
+    }
+    if (customerPhone) {
+      msg += `*Teléfono:* ${customerPhone}\n`;
+    }
+    msg += `━━━━━━━━━━━━━━━━━━━━\n`;
+    msg += `¡Hola! Ya realicé y confirmé el pago de mi pedido.`;
+    window.open(buildWhatsAppUrl(vendorPhone, msg), '_blank');
   };
 
   const handleShareCatalog = async () => {
@@ -1876,7 +2008,39 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
         onAdd={item => addToCart(item.product)}
         onRemove={item => removeFromCart(item.product.id)}
         onClear={clearCart}
-        onCheckout={handleOpenCustomerForm}
+        onCheckout={() => handleOpenCustomerForm('whatsapp')}
+        showCryptoCheckout={canUseCryptoCheckout}
+        onCryptoCheckout={() => handleOpenCustomerForm('crypto')}
+      />
+
+      {!isCryptoModalOpen && activeCryptoOrder && Date.parse(activeCryptoOrder.expires_at) > Date.now() && (
+        <div className="fixed top-3 left-1/2 -translate-x-1/2 z-40">
+          <button
+            type="button"
+            onClick={() => setIsCryptoModalOpen(true)}
+            className="bg-amber-500 hover:bg-amber-600 text-slate-950 px-3.5 py-2 rounded-full shadow-xl flex items-center gap-2 text-xs font-bold transition-colors"
+          >
+            <span>Pago USDT pendiente ({activeCryptoOrder.order_ref}) · Ver pantalla de pago</span>
+          </button>
+        </div>
+      )}
+
+      <CryptoPaymentModal
+        open={isCryptoModalOpen}
+        onClose={() => setIsCryptoModalOpen(false)}
+        order={activeCryptoOrder}
+        vendorPhone={vendorPhone}
+        catalogName={catalog.name}
+        onPaidSendWhatsApp={handlePaidCryptoWhatsApp}
+        onOrderTerminal={() => {
+          if (catalog?.id) {
+            try {
+              localStorage.removeItem(`matum_crypto_order_${catalog.id}`);
+            } catch {
+              // ignore
+            }
+          }
+        }}
       />
 
       <ProductQuickView
@@ -1910,7 +2074,8 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
             <Button
               variant="primary"
               size="sm"
-              disabled={!isMinAmountMet}
+              loading={isCreatingCryptoOrder}
+              disabled={!isMinAmountMet || isCreatingCryptoOrder}
               onClick={() => {
                 if (!customerName.trim() || !customerAddress.trim() || !customerPhone.trim()) {
                   toast.error('Por favor, completa todos los campos del formulario.');
@@ -1920,25 +2085,42 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
                   toast.error('Por favor, completa los datos de la persona que recibe.');
                   return;
                 }
-                handleSendOrder(
-                  customerName,
-                  customerAddress,
-                  customerPhone,
-                  isDifferentRecipient,
-                  deliveryName,
-                  deliveryPhone
-                );
+                if (checkoutMode === 'crypto') {
+                  void handleStartCryptoOrder(
+                    customerName,
+                    customerAddress,
+                    customerPhone,
+                    isDifferentRecipient,
+                    deliveryName,
+                    deliveryPhone
+                  );
+                } else {
+                  handleSendOrder(
+                    customerName,
+                    customerAddress,
+                    customerPhone,
+                    isDifferentRecipient,
+                    deliveryName,
+                    deliveryPhone
+                  );
+                }
               }}
-              className="flex-1 bg-green-600 hover:bg-green-700 border-green-600 text-white"
+              className={`flex-1 ${
+                checkoutMode === 'crypto'
+                  ? 'bg-amber-500 hover:bg-amber-600 border-amber-500 text-slate-950 font-bold'
+                  : 'bg-green-600 hover:bg-green-700 border-green-600 text-white'
+              }`}
             >
-              Confirmar pedido
+              {checkoutMode === 'crypto' ? 'Continuar al pago USDT' : 'Confirmar pedido'}
             </Button>
           </div>
         }
       >
         <div className="space-y-3 text-left font-store">
           <p className="text-xs text-secondary leading-relaxed">
-            Completa los datos de la persona que recibe el producto para coordinar la entrega y finalizar tu pedido por WhatsApp.
+            {checkoutMode === 'crypto'
+              ? 'Completa los datos de entrega para generar tu orden de pago en USDT (BEP-20).'
+              : 'Completa los datos de la persona que recibe el producto para coordinar la entrega y finalizar tu pedido por WhatsApp.'}
           </p>
 
           <Input

@@ -25,6 +25,8 @@ export interface PublicCatalog {
   footer_facebook?: string | null;
   min_order_amount?: number | null;
   min_order_currency?: string | null;
+  enable_crypto_payments?: boolean;
+  bep20_wallet_address?: string | null;
   usd_to_cup_rate?: number;
   cup_to_usd_rate?: number;
   display_currency?: DisplayCurrency;

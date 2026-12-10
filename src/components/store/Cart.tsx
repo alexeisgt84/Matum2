@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { Check, Minus, Plus, ShoppingBag, Trash2, X } from 'lucide-react';
+import { Check, Coins, Minus, Plus, ShoppingBag, Trash2, X } from 'lucide-react';
 import type { CartItem } from '../../types/store';
 import type { PriceParts } from '../../lib/pricing';
 import { formatAmount } from '../../lib/pricing';
@@ -72,6 +72,8 @@ interface CartSheetProps {
   onRemove: (item: CartItem) => void;
   onClear: () => void;
   onCheckout: () => void;
+  showCryptoCheckout?: boolean;
+  onCryptoCheckout?: () => void;
 }
 
 export const CartSheet: React.FC<CartSheetProps> = ({
@@ -86,6 +88,8 @@ export const CartSheet: React.FC<CartSheetProps> = ({
   onRemove,
   onClear,
   onCheckout,
+  showCryptoCheckout = false,
+  onCryptoCheckout,
 }) => {
   const panelRef = useRef<HTMLDivElement>(null);
   const [drawerWidth, setDrawerWidth] = useState<number>(() => {
@@ -324,6 +328,17 @@ export const CartSheet: React.FC<CartSheetProps> = ({
               <WhatsAppIcon size={15} />
               Continuar pedido por WhatsApp
             </button>
+            {showCryptoCheckout && onCryptoCheckout && (
+              <button
+                type="button"
+                onClick={onCryptoCheckout}
+                disabled={!canCheckout}
+                className="w-full h-9 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:bg-surface-hover disabled:text-secondary disabled:cursor-not-allowed text-slate-950 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors active:scale-[0.99]"
+              >
+                <Coins size={15} />
+                Pagar con USDT (BEP-20)
+              </button>
+            )}
             <button
               type="button"
               onClick={onClear}

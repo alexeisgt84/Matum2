@@ -24,14 +24,23 @@ export const useEvolution = (catalogId?: string) => {
   const isCheckingStatus = useRef(false);
 
   const fetchServers = useCallback(async (force = false) => {
-    if (availableServers.length > 0 && !force) return;
+    if (availableServers.length > 0 && !force) return availableServers;
     try {
       const { data } = await supabase.from('available_evolution_servers').select('*');
-      if (data) setAvailableServers(data);
+      if (data) {
+        setAvailableServers(data);
+        return data;
+      }
     } catch (err) {
       console.error('Error fetching servers:', err);
     }
-  }, [availableServers.length, setAvailableServers]);
+    return availableServers;
+  }, [availableServers, setAvailableServers]);
+
+  const isLocalBridgeServer = useCallback((serverId?: string | null) => {
+    if (!serverId) return false;
+    return Boolean(availableServers.find((s) => s.id === serverId)?.is_local_bridge);
+  }, [availableServers]);
 
   const fetchLocalInstance = useCallback(async (force = false) => {
     if (!user?.id) return;
@@ -145,6 +154,42 @@ export const useEvolution = (catalogId?: string) => {
     }
   };
 
+  const linkLocalBridgeInstance = async (serverId: string, instanceName: string, connectionStatus?: string) => {
+    if (!user || !serverId || !instanceName.trim()) return;
+    setLoading(true);
+    try {
+      const cleanName = instanceName.trim();
+      const instanceKey = `local_bridge:${cleanName}:${catalogId || 'global'}`;
+      const status = connectionStatus === 'open' ? 'connected' : 'pending';
+
+      const upsertData: any = {
+        user_id: user.id,
+        catalog_id: catalogId || null,
+        name: cleanName,
+        instance_key: instanceKey,
+        status,
+        server_id: serverId,
+        updated_at: new Date().toISOString(),
+      };
+
+      if (instance?.id) upsertData.id = instance.id;
+
+      const { data: dbData, error: dbError } = await supabase
+        .from('evolution_instances')
+        .upsert([upsertData], { onConflict: 'instance_key' })
+        .select()
+        .single();
+
+      if (dbError) throw dbError;
+      setInstance(key, dbData);
+      toast.success(`Instancia local "${cleanName}" vinculada a esta tienda`);
+    } catch (err: any) {
+      toast.error(`Error al vincular instancia local: ${err.message}`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const getQR = async () => {
     if (!instance?.server_id || !instance?.name) return;
     try {
@@ -182,9 +227,12 @@ export const useEvolution = (catalogId?: string) => {
     if (!instance?.server_id || !instance?.id) return;
     setLoading(true);
     try {
-      await callProxy(instance.server_id, `/instance/logout`, 'DELETE', null, instance.name).catch(() => {});
-      await callProxy(instance.server_id, `/instance/delete`, 'DELETE', null, instance.name).catch(() => {});
-      
+      const isLocal = isLocalBridgeServer(instance.server_id);
+      if (!isLocal) {
+        await callProxy(instance.server_id, `/instance/logout`, 'DELETE', null, instance.name).catch(() => {});
+        await callProxy(instance.server_id, `/instance/delete`, 'DELETE', null, instance.name).catch(() => {});
+      }
+
       const { error: dbError } = await supabase
         .from('evolution_instances')
         .delete()
@@ -193,7 +241,7 @@ export const useEvolution = (catalogId?: string) => {
       if (dbError) throw dbError;
 
       setInstance(key, null);
-      toast.success('Desconectado');
+      toast.success(isLocal ? 'Instancia local desvinculada de esta tienda' : 'Desconectado');
     } catch (err: any) {
       console.error('Error al desconectar instancia:', err);
       toast.error(err.message || 'Error al eliminar la instancia de la base de datos');
@@ -206,6 +254,18 @@ export const useEvolution = (catalogId?: string) => {
     if (!instance?.server_id || !instance?.name || isCheckingStatus.current) return;
     isCheckingStatus.current = true;
     try {
+      if (isLocalBridgeServer(instance.server_id)) {
+        const freshServers = await fetchServers(true);
+        const srv = (freshServers || []).find((s: any) => s.id === instance.server_id);
+        const conn = srv?.bridge_metadata?.connection_status;
+        const newStatus = conn === 'open' ? 'connected' : 'pending';
+        if (newStatus !== instance.status) {
+          await supabase.from('evolution_instances').update({ status: newStatus }).eq('id', instance.id);
+          setInstance(key, { ...instance, status: newStatus as any });
+        }
+        return;
+      }
+
       const data = await callProxy(instance.server_id, '/instance/connectionState', 'GET', null, instance.name);
       const newStatus = data.instance?.state === 'open' ? 'connected' : 'pending';
       
@@ -218,7 +278,7 @@ export const useEvolution = (catalogId?: string) => {
     } finally {
       isCheckingStatus.current = false;
     }
-  }, [instance, key, callProxy, setInstance]);
+  }, [instance, key, callProxy, setInstance, isLocalBridgeServer, fetchServers]);
 
   useEffect(() => {
     fetchLocalInstance();
@@ -229,7 +289,9 @@ export const useEvolution = (catalogId?: string) => {
     instance, 
     loading, 
     availableServers, 
+    isLocalBridgeServer,
     createInstance, 
+    linkLocalBridgeInstance,
     getQR, 
     getPairingCode, 
     disconnectInstance, 

@@ -1,13 +1,13 @@
 import { create } from 'zustand';
-import type { EvolutionInstance } from '../types/evolution';
+import type { AvailableEvolutionServer, EvolutionInstance } from '../types/evolution';
 
 interface EvolutionState {
   instances: Record<string, (EvolutionInstance & { server_id?: string }) | null>;
   loading: boolean;
-  availableServers: any[];
+  availableServers: AvailableEvolutionServer[];
   setInstance: (catalogId: string, instance: (EvolutionInstance & { server_id?: string }) | null) => void;
   setLoading: (loading: boolean) => void;
-  setAvailableServers: (servers: any[]) => void;
+  setAvailableServers: (servers: AvailableEvolutionServer[]) => void;
 }
 
 export const useEvolutionStore = create<EvolutionState>((set) => ({

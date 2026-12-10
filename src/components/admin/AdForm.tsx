@@ -92,6 +92,10 @@ export const AdForm: React.FC<AdFormProps> = ({ ad, onSuccess, onCancel }) => {
   const [targetProductId, setTargetProductId] = useState<string | null>(
     ad?.target_product_id ?? null
   );
+  const [productPrice, setProductPrice] = useState<number | null>(ad?.product_price ?? null);
+  const [productCurrency, setProductCurrency] = useState<string | null>(
+    ad?.product_currency ?? null
+  );
   const [showInStore, setShowInStore] = useState(ad?.show_in_store ?? true);
   const [showInProduct, setShowInProduct] = useState(ad?.show_in_product ?? true);
   const [showInDirectory, setShowInDirectory] = useState(ad?.show_in_directory ?? false);
@@ -183,7 +187,10 @@ export const AdForm: React.FC<AdFormProps> = ({ ad, onSuccess, onCancel }) => {
     setProductUrl(path);
     setTargetCatalogId(item.catalog_id);
     setTargetProductId(item.id);
+    setProductPrice(item.price ?? null);
+    setProductCurrency(item.currency ?? null);
     if (!title.trim()) setTitle(item.name);
+    if (!subtitle.trim() && item.catalog_name) setSubtitle(item.catalog_name);
     if (!imageUrl.trim() && item.imagen_url) setImageUrl(item.imagen_url);
     if (!ctaLabel.trim() || ctaLabel === 'Contactar ahora') setCtaLabel('Ver producto');
     setProductQuery('');
@@ -282,6 +289,8 @@ export const AdForm: React.FC<AdFormProps> = ({ ad, onSuccess, onCancel }) => {
     created_by: ad?.created_by ?? null,
     created_at: ad?.created_at ?? new Date().toISOString(),
     updated_at: ad?.updated_at ?? new Date().toISOString(),
+    product_price: destinationType === 'product' ? productPrice : null,
+    product_currency: destinationType === 'product' ? productCurrency : null,
   };
 
   return (
@@ -533,6 +542,8 @@ export const AdForm: React.FC<AdFormProps> = ({ ad, onSuccess, onCancel }) => {
                 setProductUrl(e.target.value);
                 setTargetCatalogId(null);
                 setTargetProductId(null);
+                setProductPrice(null);
+                setProductCurrency(null);
               }}
               required
             />
