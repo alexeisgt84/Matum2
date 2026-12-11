@@ -1965,6 +1965,18 @@ export const CatalogDetailPage = () => {
               
               <button
                 type="button"
+                onClick={handleAutoCategorizeUncategorized}
+                disabled={isAutoCategorizing}
+                title="Auto-categorizar productos sin categoría con IA"
+                aria-label="Auto-categorizar con IA"
+                className="flex-shrink-0 h-8 px-2.5 flex items-center justify-center gap-1.5 bg-purple-500/10 border border-purple-500/25 text-purple-600 dark:text-purple-400 rounded-lg hover:bg-purple-500/20 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <Sparkles size={15} className={isAutoCategorizing ? 'animate-spin' : ''} />
+                <span className="hidden sm:inline text-[11px] font-bold">Auto-categorizar</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={toggleGroupByCategory}
                 aria-pressed={isCategoryGroupedView}
                 aria-label={isCategoryGroupedView ? 'Desactivar organización por categoría' : 'Organizar productos por categoría'}
