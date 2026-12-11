@@ -111,21 +111,28 @@ describe('Edge Functions _shared/security (Controles 3, 6, 9, 26)', () => {
 
   it('valida modelos/MIME de Gemini y comparación segura timingSafeEqual', () => {
     const ok = validateGeminiRequest({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-4-neon',
       mimeType: 'image/png',
       image: 'abc123',
       productName: 'Zapatillas',
       productInfo: 'Talla 42',
     });
     expect(ok.valid).toBe(true);
-    expect(ok.safeModel).toBe('gemini-2.5-flash');
+    expect(ok.safeModel).toBe('gemini-4-neon');
+
+    const okLegacy = validateGeminiRequest({
+      model: 'gemini-2.5-flash',
+      mimeType: 'image/jpeg',
+    });
+    expect(okLegacy.valid).toBe(true);
+    expect(okLegacy.safeModel).toBe('gemini-2.5-flash');
 
     const fallbackModel = validateGeminiRequest({
       model: 'modelo-inventado/../../evil',
       mimeType: 'image/jpeg',
     });
     expect(fallbackModel.valid).toBe(true);
-    expect(fallbackModel.safeModel).toBe('gemini-2.5-flash');
+    expect(fallbackModel.safeModel).toBe('gemini-4-hydrogen');
 
     const badMime = validateGeminiRequest({ mimeType: 'text/html' });
     expect(badMime.valid).toBe(false);

@@ -3,14 +3,23 @@ const INSTANCE_CONNECT_RE = /^[A-Za-z0-9_-]{1,64}(\?number=\d{6,20})?$/;
 const FETCH_GROUPS_RE = /^\/group\/fetchAllGroups\/([A-Za-z0-9_-]{1,64})(\?getParticipants=(true|false))?$/;
 const ALLOWED_PROXY_METHODS = new Set(['GET', 'POST', 'DELETE']);
 
+export const DEFAULT_GEMINI_MODEL = 'gemini-4-hydrogen';
+
 export const ALLOWED_GEMINI_MODELS = new Set([
+  // Gemini 4 Series
+  'gemini-4-hydrogen',
+  'gemini-4-neon',
+  'gemini-4-carbon',
+  // Gemini 3 Series
+  'gemini-3.8-flash',
+  'gemini-3.5-flash-lite',
   'gemini-3-flash-preview',
   'gemini-3.1-pro-preview',
   'gemini-3.1-flash-lite',
+  // Gemini 2.5 Series (Compatibilidad)
   'gemini-2.5-flash',
   'gemini-2.5-pro',
   'gemini-2.5-flash-lite',
-  'gemini-2.0-flash',
 ]);
 
 export const ALLOWED_GEMINI_MIME_TYPES = new Set([
@@ -262,7 +271,7 @@ export interface GeminiValidationResult {
 
 export function validateGeminiRequest(input: GeminiValidationInput): GeminiValidationResult {
   const rawModel = typeof input.model === 'string' ? input.model.trim() : '';
-  const safeModel = ALLOWED_GEMINI_MODELS.has(rawModel) ? rawModel : 'gemini-2.5-flash';
+  const safeModel = ALLOWED_GEMINI_MODELS.has(rawModel) ? rawModel : DEFAULT_GEMINI_MODEL;
 
   const rawMime = typeof input.mimeType === 'string' ? input.mimeType.trim().toLowerCase() : 'image/jpeg';
   if (!ALLOWED_GEMINI_MIME_TYPES.has(rawMime)) {

@@ -8,17 +8,35 @@ import { Sparkles, RefreshCw, Key, Save } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { validateGeminiConfiguration } from '../../lib/aiService';
 
+const DEFAULT_GEMINI_MODEL = 'gemini-4-hydrogen';
+
+const GEMINI_MODEL_OPTIONS = [
+  // Serie Gemini 4
+  { value: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen (Recomendado - Rápido y eficiente)' },
+  { value: 'gemini-4-neon', label: 'Gemini 4 Neon (Equilibrio entre razonamiento y velocidad)' },
+  { value: 'gemini-4-carbon', label: 'Gemini 4 Carbon (Máximo razonamiento y precisión)' },
+  // Serie Gemini 3
+  { value: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (Ultra rápido y versátil)' },
+  { value: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite (Ligero y económico)' },
+  // Serie Gemini 2.5 (Compatibilidad)
+  { value: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (Estándar anterior)' },
+  { value: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro (Precisión anterior)' },
+] as const;
+
+const AVAILABLE_MODEL_IDS = new Set<string>(GEMINI_MODEL_OPTIONS.map((m) => m.value));
+
 export const GeminiConfigPage = () => {
   const { profile, loading, updateProfile } = useProfile();
   
   const [geminiApiKey, setGeminiApiKey] = useState('');
-  const [geminiModel, setGeminiModel] = useState('gemini-2.5-flash');
+  const [geminiModel, setGeminiModel] = useState(DEFAULT_GEMINI_MODEL);
   const [testingConnection, setTestingConnection] = useState(false);
 
   useEffect(() => {
     if (profile) {
       setGeminiApiKey(profile.gemini_api_key || '');
-      setGeminiModel(profile.gemini_model || 'gemini-2.5-flash');
+      const savedModel = profile.gemini_model || '';
+      setGeminiModel(AVAILABLE_MODEL_IDS.has(savedModel) ? savedModel : DEFAULT_GEMINI_MODEL);
     }
   }, [profile]);
 
@@ -111,15 +129,11 @@ export const GeminiConfigPage = () => {
             value={geminiModel}
             onChange={(e) => setGeminiModel(e.target.value)}
           >
-            {/* Gemini 3 Series */}
-            <option value="gemini-3-flash-preview" className="bg-surface text-primary">Gemini 3 Flash (Última generación - Ultra rápido y potente)</option>
-            <option value="gemini-3.1-pro-preview" className="bg-surface text-primary">Gemini 3.1 Pro (Razonamiento y agentes avanzados)</option>
-            <option value="gemini-3.1-flash-lite" className="bg-surface text-primary">Gemini 3.1 Flash-Lite (Eficiencia a gran escala)</option>
-            
-            {/* Gemini 2.5 Series */}
-            <option value="gemini-2.5-flash" className="bg-surface text-primary">Gemini 2.5 Flash (Equilibrado y veloz)</option>
-            <option value="gemini-2.5-pro" className="bg-surface text-primary">Gemini 2.5 Pro (Precisión y desarrollo)</option>
-            <option value="gemini-2.5-flash-lite" className="bg-surface text-primary">Gemini 2.5 Flash-Lite (Bajo consumo)</option>
+            {GEMINI_MODEL_OPTIONS.map((model) => (
+              <option key={model.value} value={model.value} className="bg-surface text-primary">
+                {model.label}
+              </option>
+            ))}
           </Select>
 
           <button

@@ -1,6 +1,6 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { getCorsHeaders, handleCorsPreflight } from "../_shared/cors.ts";
-import { ALLOWED_GEMINI_MODELS } from "../_shared/security.ts";
+import { ALLOWED_GEMINI_MODELS, DEFAULT_GEMINI_MODEL } from "../_shared/security.ts";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const BATCH_SIZE = 25;
@@ -164,7 +164,7 @@ async function callGeminiCategorization(
   preferredModel: string,
   prompt: string
 ): Promise<GeminiAssignment[]> {
-  const modelsToTry = [preferredModel, "gemini-2.5-flash", "gemini-2.0-flash"].filter(
+  const modelsToTry = [preferredModel, DEFAULT_GEMINI_MODEL, "gemini-3.8-flash"].filter(
     (m, idx, arr) => Boolean(m) && arr.indexOf(m) === idx
   );
 
@@ -296,7 +296,7 @@ Deno.serve(async (req: Request) => {
 
     // Obtener credenciales de Gemini del usuario
     let geminiApiKey = "";
-    let rawGeminiModel = "gemini-2.5-flash";
+    let rawGeminiModel = DEFAULT_GEMINI_MODEL;
 
     const { data: aiCreds } = await supabaseAdmin
       .from("user_ai_credentials")
@@ -306,7 +306,7 @@ Deno.serve(async (req: Request) => {
 
     if (aiCreds?.gemini_api_key) {
       geminiApiKey = aiCreds.gemini_api_key;
-      rawGeminiModel = aiCreds.gemini_model || "gemini-2.5-flash";
+      rawGeminiModel = aiCreds.gemini_model || DEFAULT_GEMINI_MODEL;
     } else {
       const { data: profile } = await supabaseAdmin
         .from("users")
@@ -316,7 +316,7 @@ Deno.serve(async (req: Request) => {
 
       if (profile) {
         geminiApiKey = profile.gemini_api_key || "";
-        rawGeminiModel = profile.gemini_model || "gemini-2.5-flash";
+        rawGeminiModel = profile.gemini_model || DEFAULT_GEMINI_MODEL;
       }
     }
 
@@ -332,7 +332,7 @@ Deno.serve(async (req: Request) => {
 
     const safeModel = ALLOWED_GEMINI_MODELS.has(rawGeminiModel.trim())
       ? rawGeminiModel.trim()
-      : "gemini-2.5-flash";
+      : DEFAULT_GEMINI_MODEL;
 
     // 1. Obtener productos sin categoría en este catálogo
     let prodQuery = supabaseAdmin

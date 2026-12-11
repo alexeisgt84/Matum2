@@ -1,6 +1,6 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { getCorsHeaders, handleCorsPreflight } from "../_shared/cors.ts";
-import { validateGeminiRequest } from "../_shared/security.ts";
+import { DEFAULT_GEMINI_MODEL, validateGeminiRequest } from "../_shared/security.ts";
 
 interface ParsedAIResponse {
   title: string;
@@ -126,7 +126,7 @@ Deno.serve(async (req: Request) => {
 
     // Obtener credenciales de IA primero desde tabla privada user_ai_credentials, con fallback a users
     let geminiApiKey = '';
-    let rawGeminiModel = 'gemini-2.5-flash';
+    let rawGeminiModel = DEFAULT_GEMINI_MODEL;
 
     const { data: aiCreds } = await supabaseAdmin
       .from('user_ai_credentials')
@@ -136,7 +136,7 @@ Deno.serve(async (req: Request) => {
 
     if (aiCreds?.gemini_api_key) {
       geminiApiKey = aiCreds.gemini_api_key;
-      rawGeminiModel = aiCreds.gemini_model || 'gemini-2.5-flash';
+      rawGeminiModel = aiCreds.gemini_model || DEFAULT_GEMINI_MODEL;
     } else {
       const { data: profile } = await supabaseAdmin
         .from('users')
@@ -146,7 +146,7 @@ Deno.serve(async (req: Request) => {
 
       if (profile) {
         geminiApiKey = profile.gemini_api_key || '';
-        rawGeminiModel = profile.gemini_model || 'gemini-2.5-flash';
+        rawGeminiModel = profile.gemini_model || DEFAULT_GEMINI_MODEL;
       }
     }
 
@@ -303,8 +303,8 @@ IMPORTANTE: Responde ÚNICAMENTE con un bloque JSON válido, sin explicaciones n
 
     const modelsToTry = [
       geminiModel,
-      'gemini-2.5-flash',
-      'gemini-2.0-flash'
+      DEFAULT_GEMINI_MODEL,
+      'gemini-3.8-flash'
     ].filter((m, idx, arr) => Boolean(m) && arr.indexOf(m) === idx);
 
     let parsedResult: ParsedAIResponse | null = null;
