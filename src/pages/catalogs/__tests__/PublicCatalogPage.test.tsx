@@ -205,7 +205,7 @@ describe('PublicCatalogPage - bloqueo e inactividad', () => {
     expect(screen.getByText('Seg')).toBeInTheDocument();
   });
 
-  it('oculta los detalles del catálogo si is_public es false (privado)', async () => {
+  it('permite acceder por enlace directo si is_public es false (privado)', async () => {
     vi.mocked(offlineCache.getCatalogFromCache).mockResolvedValue(null);
 
     const maybeSingle = vi.fn().mockResolvedValue({
@@ -216,7 +216,7 @@ describe('PublicCatalogPage - bloqueo e inactividad', () => {
         is_active: false,
         is_public: false,
         is_blocked: false,
-        inactive_reason: 'No debería verse',
+        inactive_reason: 'Acceso solo por enlace directo',
       },
       error: null,
     });
@@ -233,11 +233,10 @@ describe('PublicCatalogPage - bloqueo e inactividad', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('Tienda no disponible')).toBeInTheDocument();
+      expect(screen.getByText('Tienda Privada')).toBeInTheDocument();
     });
 
-    expect(screen.queryByText('Tienda Privada')).not.toBeInTheDocument();
-    expect(screen.queryByText('No debería verse')).not.toBeInTheDocument();
+    expect(screen.getByText('Acceso solo por enlace directo')).toBeInTheDocument();
   });
 });
 

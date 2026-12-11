@@ -89,7 +89,7 @@ interface ProductRouteState {
 }
 
 const isUsableCatalog = (cat?: PublicCatalog | null): cat is PublicCatalog =>
-  Boolean(cat && cat.is_active !== false && cat.is_public !== false && !cat.is_blocked);
+  Boolean(cat && cat.is_active !== false && !cat.is_blocked);
 
 export const PublicProductPage: React.FC = () => {
   const { slug, productId } = useParams<{ slug: string; productId: string }>();
@@ -259,7 +259,7 @@ export const PublicProductPage: React.FC = () => {
 
   // Marcar visita a ficha de producto para habilitar retorno instantáneo a la tienda
   useEffect(() => {
-    if (slug && catalog && !catalog.is_blocked && catalog.is_public !== false) {
+    if (slug && catalog && !catalog.is_blocked) {
       markProductPageVisited(slug);
     }
   }, [slug, catalog]);
@@ -416,11 +416,7 @@ export const PublicProductPage: React.FC = () => {
           return;
         }
 
-        if (!catData || !catData.is_public) {
-          if (catData) {
-            saveVerifiedStoreSession(slug, { catalog: catData });
-            await saveCatalogToCache({ ...catData, slug: (catData as any).slug || slug });
-          }
+        if (!catData) {
           setCatalog(null);
           setProduct(null);
           setError('Tienda no disponible o inactiva.');
@@ -931,7 +927,7 @@ export const PublicProductPage: React.FC = () => {
     return <LoadingScreen label="Cargando producto…" className="font-store" />;
   }
 
-  if (!error && catalog && catalog.is_active === false && catalog.is_public !== false) {
+  if (!error && catalog && catalog.is_active === false) {
     return <CatalogInactiveView catalog={catalog} />;
   }
 

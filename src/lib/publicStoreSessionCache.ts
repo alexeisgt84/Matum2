@@ -86,7 +86,7 @@ export function getVerifiedStoreSession(
     return null;
   }
 
-  if (entry.catalog.is_blocked || entry.catalog.is_public === false) {
+  if (entry.catalog.is_blocked) {
     return null;
   }
 
@@ -126,7 +126,7 @@ export function saveVerifiedStoreSession(
   const catalogId = update.catalog?.id;
   if (!catalogId) return;
 
-  if (update.catalog.is_blocked || update.catalog.is_public === false) {
+  if (update.catalog.is_blocked) {
     for (const [key, entry] of storeSessionCache.entries()) {
       if (
         entry.catalog.id === catalogId ||

@@ -778,9 +778,6 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
       } else if (cachedCat.is_blocked) {
         setCatalog(null);
         setError(getBlockedErrorMessage(cachedCat));
-      } else if (cachedCat.is_public === false) {
-        setCatalog(null);
-        setError('Este catálogo no se encuentra disponible actualmente.');
       } else if (cachedCat.is_active === false) {
         setCatalog(cachedCat);
         setError(null);
@@ -837,16 +834,6 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
         return;
       }
 
-      if (!catData.is_public) {
-        saveVerifiedStoreSession(slug, { catalog: catData });
-        await saveCatalogToCache({ ...catData, slug: (catData as any).slug || slug });
-        setCatalog(null);
-        setError('Este catálogo no se encuentra disponible actualmente.');
-        setLoading(false);
-        setProductsLoading(false);
-        return;
-      }
-
       if (!catData.is_active) {
         saveVerifiedStoreSession(slug, { catalog: catData });
         await saveCatalogToCache({ ...catData, slug: (catData as any).slug || slug });
@@ -878,7 +865,7 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
         if (cachedCat.is_blocked) {
           setCatalog(null);
           setError(getBlockedErrorMessage(cachedCat));
-        } else if (cachedCat.is_active === false || cachedCat.is_public === false) {
+        } else if (cachedCat.is_active === false) {
           setCatalog(null);
           setError('Este catálogo no se encuentra disponible actualmente.');
         } else {

@@ -2,6 +2,7 @@ import { CatalogCommissionsModal } from '../../components/catalogs/CatalogCommis
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
+import { categorizeUncategorizedProducts } from '../../lib/aiService';
 import { isOffline, saveCatalogToCache, getCatalogFromCache } from '../../lib/offlineCache';
 import { useAuthStore } from '../../store/authStore';
 import { useShareStore } from '../../store/shareStore';
@@ -43,6 +44,7 @@ import {
   FolderHeart,
   Eye,
   EyeOff,
+  Sparkles,
   Link2Off,
   Star,
   ShieldAlert,
@@ -465,6 +467,7 @@ export const CatalogDetailPage = () => {
   const [bulkCategorySelection, setBulkCategorySelection] = useState<number | 'none' | null>(null);
   const [bulkCategorySearchQuery, setBulkCategorySearchQuery] = useState('');
   const [isBulkAssigningCategory, setIsBulkAssigningCategory] = useState(false);
+  const [isAutoCategorizing, setIsAutoCategorizing] = useState(false);
 
   useEffect(() => {
     if (!isBulkCategoryModalOpen) {
@@ -641,15 +644,15 @@ export const CatalogDetailPage = () => {
       
       const optionsItems: DropdownItem[] = [];
 
-      if (catalog.is_public && catalog.slug) {
+      if (catalog.slug || catalog.id) {
         optionsItems.push({ 
-          label: 'Ver Catálogo Web', 
+          label: catalog.is_public ? 'Ver Catálogo Web' : 'Abrir Enlace Directo', 
           icon: Globe, 
-          onClick: () => navigate(`/${catalog.slug}`) 
+          onClick: () => navigate(`/${catalog.slug || catalog.id}`) 
         });
       } else if (isOwner) {
         optionsItems.push({ 
-          label: 'Publicar en la Web', 
+          label: 'Configurar Enlace Web', 
           icon: Globe, 
           onClick: () => navigate(`/catalogs/${catalogId}/settings?tab=store`) 
         });
@@ -721,14 +724,18 @@ export const CatalogDetailPage = () => {
 
       setRightAction(
         <div className="flex items-center gap-1.5 animate-in fade-in duration-300">
-          {/* Botón Ver Catálogo Online (solo si es público y tiene slug) */}
-          {catalog.is_public && catalog.slug && (
+          {/* Botón Ver Catálogo Online / Enlace Directo */}
+          {(catalog.slug || catalog.id) && (
             <button
               onPointerDown={handleWebLinkPointerDown}
               onPointerUp={handleWebLinkPointerUp}
               onPointerCancel={handleWebLinkPointerCancel}
               onContextMenu={(e) => e.preventDefault()}
-              title="Ver catálogo online (Mantén presionado para copiar)"
+              title={
+                catalog.is_public
+                  ? 'Ver catálogo online (Mantén presionado para copiar)'
+                  : 'Abrir enlace directo del catálogo privado (Mantén presionado para copiar)'
+              }
               className="p-2.5 rounded-xl bg-surface-hover hover:bg-surface text-secondary hover:text-primary transition-all active:scale-95 flex items-center justify-center border border-border select-none"
             >
               <Globe size={16} />
@@ -1341,6 +1348,33 @@ export const CatalogDetailPage = () => {
       toast.error(`Error al asignar categoría: ${err.message || 'Error desconocido'}`, { id: toastId });
     } finally {
       setIsBulkAssigningCategory(false);
+    }
+  };
+
+  const handleAutoCategorizeUncategorized = async () => {
+    if (!catalogId || isAutoCategorizing) return;
+    setIsAutoCategorizing(true);
+    const toastId = toast.loading('Categorizando productos sin categoría con IA…');
+    try {
+      const res = await categorizeUncategorizedProducts(catalogId);
+      if (res.totalUncategorized === 0) {
+        toast('No hay productos sin categoría en este catálogo.', { id: toastId });
+        return;
+      }
+      await getCategories();
+      await getProducts(true);
+      const createdMsg =
+        res.createdCategoriesCount > 0
+          ? ` (${res.createdCategoriesCount} categoría${res.createdCategoriesCount > 1 ? 's' : ''} añadida${res.createdCategoriesCount > 1 ? 's' : ''})`
+          : '';
+      toast.success(
+        `Se categorizaron ${res.categorizedCount} producto${res.categorizedCount === 1 ? '' : 's'}${createdMsg}.`,
+        { id: toastId, duration: 5000 }
+      );
+    } catch (err: any) {
+      toast.error(err?.message || 'Error al categorizar con IA.', { id: toastId });
+    } finally {
+      setIsAutoCategorizing(false);
     }
   };
 
@@ -2021,6 +2055,32 @@ export const CatalogDetailPage = () => {
                 </button>
               }
             />
+
+            {selectedCategoryId === 'none' && products.length > 0 && (
+              <div className="mb-3 flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl bg-purple-500/5 border border-purple-500/20">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-primary flex items-center gap-1.5">
+                    <Sparkles size={14} className="text-purple-500 shrink-0" />
+                    <span>Categorizar productos sin categoría con IA</span>
+                  </p>
+                  <p className="text-[11px] text-secondary truncate">
+                    Usa categorías de este catálogo, de otras tiendas o crea nuevas si es necesario.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={handleAutoCategorizeUncategorized}
+                  loading={isAutoCategorizing}
+                  disabled={isAutoCategorizing}
+                  icon={Sparkles}
+                  className="shrink-0 h-8 px-3 text-xs"
+                >
+                  Categorizar con IA
+                </Button>
+              </div>
+            )}
 
             {sharedContentList.length > 0 && (
               <div className="mb-4 space-y-1">

@@ -112,6 +112,91 @@ export const analyzeProductImage = async (
   }
 };
 
+export interface CategorizeAssignment {
+  productId: string;
+  productName: string;
+  categoryId?: number;
+  categoryName: string;
+  icon: string;
+  source: 'catalog' | 'other_store' | 'new';
+}
+
+export interface CategorizeProductsResult {
+  totalUncategorized: number;
+  categorizedCount: number;
+  createdCategoriesCount: number;
+  reusedCatalogCategoriesCount: number;
+  reusedOtherStoreCategoriesCount: number;
+  createdNewCategoriesCount: number;
+  createdCategories: Array<{
+    id?: number;
+    name: string;
+    icon: string;
+    source: 'other_store' | 'new';
+  }>;
+  assignments: CategorizeAssignment[];
+  dryRun: boolean;
+}
+
+export interface CategorizeProductsOptions {
+  dryRun?: boolean;
+  productIds?: string[];
+}
+
+async function extractEdgeFunctionErrorMessage(error: any, fallback: string): Promise<string> {
+  if (error?.context && typeof error.context.json === 'function') {
+    try {
+      const errorBody = await error.context.json();
+      const serverMessage = errorBody?.message || '';
+      const serverError = errorBody?.error || '';
+      if (serverError) {
+        return `[${serverError}] ${serverMessage}`.trim();
+      }
+      if (serverMessage) return serverMessage;
+    } catch {
+      // Si no se puede parsear JSON, usar el fallback
+    }
+  }
+  return error?.message || fallback;
+}
+
+/**
+ * Categoriza con IA los productos sin categoría de un catálogo determinado.
+ * Prioriza categorías ya existentes en el catálogo, luego categorías existentes en otras tiendas
+ * y crea nuevas categorías únicamente en última instancia.
+ */
+export const categorizeUncategorizedProducts = async (
+  catalogId: string,
+  options?: CategorizeProductsOptions
+): Promise<CategorizeProductsResult> => {
+  if (!catalogId || !catalogId.trim()) {
+    throw new Error('Se requiere un ID de catálogo válido.');
+  }
+
+  const { data, error } = await supabase.functions.invoke('categorize-catalog-products', {
+    body: {
+      catalogId: catalogId.trim(),
+      dryRun: Boolean(options?.dryRun),
+      productIds: options?.productIds,
+    },
+  });
+
+  if (error) {
+    console.error('Error al invocar categorize-catalog-products:', error);
+    const errorMessage = await extractEdgeFunctionErrorMessage(
+      error,
+      'Error al categorizar productos con Inteligencia Artificial.'
+    );
+    throw new Error(errorMessage);
+  }
+
+  if (!data || typeof data.categorizedCount !== 'number') {
+    throw new Error('La IA no devolvió una respuesta válida de categorización.');
+  }
+
+  return data as CategorizeProductsResult;
+};
+
 /**
  * Realiza un test de conexión ultra liviano con la Edge Function para validar la clave API y modelo seleccionados
  */
@@ -125,16 +210,10 @@ export const validateGeminiConfiguration = async (): Promise<{ success: boolean;
 
     if (error) {
       console.error("Error al invocar analyze-image-gemini (test):", error);
-      let errorMessage = 'Error al conectar con la Inteligencia Artificial.';
-      
-      if (error.context && typeof error.context.json === 'function') {
-        try {
-          const errorBody = await error.context.json();
-          errorMessage = errorBody.message || errorBody.error || errorMessage;
-        } catch (e) {}
-      } else if (error.message) {
-        errorMessage = error.message;
-      }
+      const errorMessage = await extractEdgeFunctionErrorMessage(
+        error,
+        'Error al conectar con la Inteligencia Artificial.'
+      );
       return { success: false, error: errorMessage };
     }
 

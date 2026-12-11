@@ -4,7 +4,9 @@ import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
 import { useCategories } from '../../hooks/useCategories';
 import type { Category } from '../../types/category';
-import { Plus, Trash2, Edit2, Check, X, Folder, ArrowUp, ArrowDown, ChevronDown, ChevronUp } from 'lucide-react';
+import { Plus, Trash2, Edit2, Check, X, Folder, ArrowUp, ArrowDown, ChevronDown, ChevronUp, Sparkles } from 'lucide-react';
+import { toast } from 'react-hot-toast';
+import { categorizeUncategorizedProducts } from '../../lib/aiService';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { CategoryIcon } from '../ui/CategoryIcon';
 import { CategoryIconPicker } from '../ui/CategoryIconPicker';
@@ -46,6 +48,7 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
   const [editIcon, setEditIcon] = useState('Folder');
   const [showEditIconPicker, setShowEditIconPicker] = useState(false);
   const [categoryToDelete, setCategoryToDelete] = useState<Category | null>(null);
+  const [isAutoCategorizing, setIsAutoCategorizing] = useState(false);
 
   // Cargar categorías al abrir el modal
   useEffect(() => {
@@ -134,6 +137,33 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
 
     await updateCategoriesOrder(reordered);
     if (onCategoriesChange) onCategoriesChange();
+  };
+
+  const handleAutoCategorizeWithAI = async () => {
+    if (!catalogId || isAutoCategorizing) return;
+    setIsAutoCategorizing(true);
+    const toastId = toast.loading('Analizando productos sin categoría con IA…');
+    try {
+      const res = await categorizeUncategorizedProducts(catalogId);
+      if (res.totalUncategorized === 0) {
+        toast('No hay productos sin categoría en este catálogo.', { id: toastId });
+        return;
+      }
+      await getCategories();
+      if (onCategoriesChange) onCategoriesChange();
+      const createdMsg =
+        res.createdCategoriesCount > 0
+          ? ` (${res.createdCategoriesCount} categoría${res.createdCategoriesCount > 1 ? 's' : ''} añadida${res.createdCategoriesCount > 1 ? 's' : ''})`
+          : '';
+      toast.success(
+        `Se categorizaron ${res.categorizedCount} producto${res.categorizedCount === 1 ? '' : 's'}${createdMsg}.`,
+        { id: toastId, duration: 5000 }
+      );
+    } catch (err: any) {
+      toast.error(err?.message || 'No se pudieron categorizar los productos con IA.', { id: toastId });
+    } finally {
+      setIsAutoCategorizing(false);
+    }
   };
 
   return (
@@ -235,6 +265,30 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
               )}
             </div>
           </form>
+
+          {/* Auto-categorización con IA */}
+          <div className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-purple-500/5 border border-purple-500/20">
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-primary flex items-center gap-1.5">
+                <Sparkles size={14} className="text-purple-500 shrink-0" />
+                <span>Auto-categorizar con IA</span>
+              </p>
+              <p className="text-[11px] text-secondary mt-0.5">
+                Asigna categorías a productos sin categoría usando las tuyas, las de otras tiendas o creando nuevas.
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={handleAutoCategorizeWithAI}
+              loading={isAutoCategorizing}
+              disabled={loading || isAutoCategorizing}
+              icon={Sparkles}
+              className="shrink-0 h-9 px-3 text-xs"
+            >
+              Categorizar
+            </Button>
+          </div>
 
           {/* Lista de categorías */}
           <div className="space-y-3">

@@ -49,6 +49,7 @@ import {
   Save, 
   Camera, 
   Globe, 
+  Lock,
   AlertCircle, 
   Clock, 
   Trash2, 
@@ -648,7 +649,7 @@ export const CatalogSettingsPage = () => {
 
   const validateSlug = async (slugToCheck: string): Promise<boolean> => {
     if (!slugToCheck) {
-      setSlugError('El enlace es obligatorio si el catálogo es público.');
+      setSlugError('El enlace del catálogo es obligatorio.');
       return false;
     }
     if (reservedRoutes.includes(slugToCheck)) {
@@ -689,7 +690,7 @@ export const CatalogSettingsPage = () => {
     if (sanitizedVal) {
       validateSlug(sanitizedVal);
     } else {
-      setSlugError('El enlace es obligatorio si el catálogo es público.');
+      setSlugError('El enlace del catálogo es obligatorio.');
     }
   };
 
@@ -697,12 +698,10 @@ export const CatalogSettingsPage = () => {
     e.preventDefault();
     if (!catalogId) return;
 
-    if (storeForm.is_public) {
-      const isValid = await validateSlug(storeForm.slug);
-      if (!isValid) {
-        toast.error('Corrige los errores del enlace antes de guardar.');
-        return;
-      }
+    const isValid = await validateSlug(storeForm.slug);
+    if (!isValid) {
+      toast.error('Corrige los errores del enlace antes de guardar.');
+      return;
     }
 
     if (storeForm.enable_crypto_payments && !isValidBep20Address(storeForm.bep20_wallet_address)) {
@@ -1705,59 +1704,137 @@ export const CatalogSettingsPage = () => {
                   />
                 )}
 
-                <Switch
-                  label="Hacer público en la web"
-                  subtitle="Permite que cualquier persona acceda al catálogo con el enlace"
-                  checked={storeForm.is_public}
-                  onChange={(checked) => {
-                    setStoreForm(prev => {
-                      const newState = { ...prev, is_public: checked };
-                      if (checked && !prev.slug) {
-                        const suggestedSlug = prev.nombre
-                          .toLowerCase()
-                          .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-                          .replace(/[^a-z0-9-]/g, '-')
-                          .replace(/-+/g, '-')
-                          .replace(/^-|-$/g, '');
-                        newState.slug = suggestedSlug;
-                        validateSlug(suggestedSlug);
-                      }
-                      return newState;
-                    });
-                  }}
-                />
-
-                {storeForm.is_public && (
-                  <div className="space-y-2 animate-in fade-in slide-in-from-top-2 duration-300">
-                    <Input
-                      label="Enlace del Catálogo (Slug)"
-                      placeholder="ej: mi-tienda"
-                      value={storeForm.slug}
-                      onChange={(e) => handleSlugChange(e.target.value)}
-                      required
-                    />
-                    
-                    {isCheckingSlug && (
-                      <p className="text-[10px] text-yellow-500 flex items-center gap-1">
-                        <span className="w-2.5 h-2.5 border-2 border-yellow-500 border-t-transparent rounded-full animate-spin" />
-                        Comprobando disponibilidad...
-                      </p>
-                    )}
-
-                    {slugError ? (
-                      <p className="text-xs text-red-500 font-medium flex items-center gap-1">
-                        <AlertCircle size={12} /> {slugError}
-                      </p>
-                    ) : (
-                      storeForm.slug && (
-                        <p className="text-[11px] text-green-500 font-medium bg-green-500/10 p-2.5 rounded-xl border border-green-500/20">
-                          Tu tienda estará disponible en: <br />
-                          <span className="underline font-bold select-all">{getAppUrl()}/{storeForm.slug}</span>
+                <div className="space-y-2 pt-2">
+                  <label className="block text-xs font-bold text-primary uppercase tracking-wider">
+                    Visibilidad del Catálogo
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStoreForm(prev => {
+                          const newState = { ...prev, is_public: true };
+                          if (!prev.slug && prev.nombre.trim()) {
+                            const suggestedSlug = prev.nombre
+                              .toLowerCase()
+                              .normalize('NFD')
+                              .replace(/[\u0300-\u036f]/g, '')
+                              .replace(/[^a-z0-9-]/g, '-')
+                              .replace(/-+/g, '-')
+                              .replace(/^-|-$/g, '');
+                            newState.slug = suggestedSlug;
+                            validateSlug(suggestedSlug);
+                          }
+                          return newState;
+                        });
+                      }}
+                      aria-pressed={storeForm.is_public}
+                      className={`text-left p-3.5 rounded-xl border transition-all flex items-start gap-3 ${
+                        storeForm.is_public
+                          ? 'border-[var(--accent)] bg-[var(--accent)]/10 ring-1 ring-[var(--accent)]/40'
+                          : 'border-border bg-surface hover:border-[var(--accent)]/40'
+                      }`}
+                    >
+                      <div
+                        className={`p-2 rounded-lg flex-shrink-0 ${
+                          storeForm.is_public
+                            ? 'bg-[var(--accent)] text-[var(--accent-text)]'
+                            : 'bg-surface-hover text-secondary'
+                        }`}
+                      >
+                        <Globe size={16} />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-primary">Público</p>
+                        <p className="text-[11px] text-secondary leading-snug mt-0.5">
+                          Aparece en la página de catálogos y cualquier persona puede encontrarlo.
                         </p>
-                      )
-                    )}
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStoreForm(prev => {
+                          const newState = { ...prev, is_public: false };
+                          if (!prev.slug && prev.nombre.trim()) {
+                            const suggestedSlug = prev.nombre
+                              .toLowerCase()
+                              .normalize('NFD')
+                              .replace(/[\u0300-\u036f]/g, '')
+                              .replace(/[^a-z0-9-]/g, '-')
+                              .replace(/-+/g, '-')
+                              .replace(/^-|-$/g, '');
+                            newState.slug = suggestedSlug;
+                            validateSlug(suggestedSlug);
+                          }
+                          return newState;
+                        });
+                      }}
+                      aria-pressed={!storeForm.is_public}
+                      className={`text-left p-3.5 rounded-xl border transition-all flex items-start gap-3 ${
+                        !storeForm.is_public
+                          ? 'border-[var(--accent)] bg-[var(--accent)]/10 ring-1 ring-[var(--accent)]/40'
+                          : 'border-border bg-surface hover:border-[var(--accent)]/40'
+                      }`}
+                    >
+                      <div
+                        className={`p-2 rounded-lg flex-shrink-0 ${
+                          !storeForm.is_public
+                            ? 'bg-[var(--accent)] text-[var(--accent-text)]'
+                            : 'bg-surface-hover text-secondary'
+                        }`}
+                      >
+                        <Lock size={16} />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-primary">Privado</p>
+                        <p className="text-[11px] text-secondary leading-snug mt-0.5">
+                          No sale en la página de catálogos. Solo se accede con el enlace directo.
+                        </p>
+                      </div>
+                    </button>
                   </div>
-                )}
+                </div>
+
+                <div className="space-y-2 animate-in fade-in slide-in-from-top-2 duration-300">
+                  <Input
+                    label="Enlace directo del Catálogo (Slug)"
+                    placeholder="ej: mi-tienda"
+                    value={storeForm.slug}
+                    onChange={(e) => handleSlugChange(e.target.value)}
+                    required
+                  />
+                  
+                  {isCheckingSlug && (
+                    <p className="text-[10px] text-yellow-500 flex items-center gap-1">
+                      <span className="w-2.5 h-2.5 border-2 border-yellow-500 border-t-transparent rounded-full animate-spin" />
+                      Comprobando disponibilidad...
+                    </p>
+                  )}
+
+                  {slugError ? (
+                    <p className="text-xs text-red-500 font-medium flex items-center gap-1">
+                      <AlertCircle size={12} /> {slugError}
+                    </p>
+                  ) : (
+                    storeForm.slug && (
+                      <p
+                        className={`text-[11px] font-medium p-2.5 rounded-xl border ${
+                          !storeForm.is_public
+                            ? 'text-amber-400 bg-amber-500/10 border-amber-500/20'
+                            : 'text-green-500 bg-green-500/10 border-green-500/20'
+                        }`}
+                      >
+                        {!storeForm.is_public
+                          ? 'Catálogo privado (no saldrá en la página de catálogos). Enlace directo:'
+                          : 'Tu tienda aparecerá en la página de catálogos y estará disponible en:'}{' '}
+                        <br />
+                        <span className="underline font-bold select-all">{getAppUrl()}/{storeForm.slug}</span>
+                      </p>
+                    )
+                  )}
+                </div>
               </div>
             </div>
 

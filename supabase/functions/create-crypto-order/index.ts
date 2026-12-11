@@ -182,7 +182,7 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    if (!catalog.is_active || !catalog.is_public || catalog.is_blocked) {
+    if (!catalog.is_active || catalog.is_blocked) {
       return new Response(JSON.stringify({ error: "Este catálogo no está disponible actualmente" }), {
         status: 403,
         headers: jsonHeaders,

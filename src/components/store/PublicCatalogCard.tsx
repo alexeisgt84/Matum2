@@ -69,6 +69,12 @@ export const PublicCatalogCard: React.FC<PublicCatalogCardProps> = ({
               <span>Bloqueado</span>
             </span>
           )}
+          {catalog.is_public === false && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-900/85 text-amber-300 border border-amber-400/30 text-[10px] font-bold backdrop-blur-md shadow-sm">
+              <Lock size={10} />
+              <span>Privado</span>
+            </span>
+          )}
           {(catalog as any).catalog_type === 'marketplace' && (
             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/90 text-slate-950 text-[10px] font-bold backdrop-blur-md shadow-sm">
               <Sparkles size={10} />

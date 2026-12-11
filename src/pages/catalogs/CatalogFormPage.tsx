@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useCatalogs } from '../../hooks/useCatalogs';
 import { CatalogInactivityFields } from '../../components/catalogs/CatalogInactivityFields';
@@ -98,6 +98,11 @@ export const CatalogFormPage = () => {
 
   const [slugError, setSlugError] = useState('');
   const [isCheckingSlug, setIsCheckingSlug] = useState(false);
+  const [visibilityChoice, setVisibilityChoice] = useState<'public' | 'private' | null>(
+    isAdmin && requestedType === 'marketplace' ? 'public' : null
+  );
+  const [visibilityError, setVisibilityError] = useState('');
+  const visibilitySectionRef = useRef<HTMLDivElement | null>(null);
 
   // Estados de imágenes para diseño de tienda
   const [logoFile, setLogoFile] = useState<File | undefined>();
@@ -116,6 +121,8 @@ export const CatalogFormPage = () => {
   useEffect(() => {
     if (!catalogId && isAdmin && requestedType === 'marketplace') {
       setForm(prev => ({ ...prev, catalog_type: 'marketplace', is_public: true }));
+      setVisibilityChoice('public');
+      setVisibilityError('');
     }
   }, [catalogId, isAdmin, requestedType]);
 
@@ -164,6 +171,8 @@ export const CatalogFormPage = () => {
         min_order_amount: Number(data.min_order_amount) || 0,
         min_order_currency: data.min_order_currency || 'CUP'
       });
+      setVisibilityChoice(data.is_public ? 'public' : 'private');
+      setVisibilityError('');
       setLogoPreview(data.logo_url);
       setCoverPreview(data.cover_url);
     }
@@ -171,7 +180,7 @@ export const CatalogFormPage = () => {
 
   const validateSlug = async (slugToCheck: string): Promise<boolean> => {
     if (!slugToCheck) {
-      setSlugError('El enlace es obligatorio si el catálogo es público.');
+      setSlugError('El enlace del catálogo es obligatorio.');
       return false;
     }
 
@@ -216,8 +225,31 @@ export const CatalogFormPage = () => {
     if (sanitizedVal) {
       validateSlug(sanitizedVal);
     } else {
-      setSlugError('El enlace es obligatorio si el catálogo es público.');
+      setSlugError('El enlace del catálogo es obligatorio.');
     }
+  };
+
+  const handleVisibilitySelect = (choice: 'public' | 'private') => {
+    const isPublic = choice === 'public';
+    setVisibilityChoice(choice);
+    setVisibilityError('');
+    setForm(prev => {
+      const next = { ...prev, is_public: isPublic };
+      if (!prev.slug && prev.nombre.trim()) {
+        const suggestedSlug = prev.nombre
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/[^a-z0-9-]/g, '-')
+          .replace(/-+/g, '-')
+          .replace(/^-|-$/g, '');
+        if (suggestedSlug) {
+          next.slug = suggestedSlug;
+          validateSlug(suggestedSlug);
+        }
+      }
+      return next;
+    });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -230,12 +262,18 @@ export const CatalogFormPage = () => {
       return;
     }
 
-    if (form.is_public) {
-      const isValid = await validateSlug(form.slug);
-      if (!isValid) {
-        toast.error('Corrige los errores del enlace antes de guardar.');
-        return;
-      }
+    if (!catalogId && visibilityChoice === null) {
+      const msg = 'Selecciona si el catálogo será público o privado.';
+      setVisibilityError(msg);
+      toast.error(msg);
+      visibilitySectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+
+    const isValid = await validateSlug(form.slug);
+    if (!isValid) {
+      toast.error('Corrige los errores del enlace antes de guardar.');
+      return;
     }
 
     if (catalogId) {
@@ -389,13 +427,22 @@ export const CatalogFormPage = () => {
           </div>
         </div>
 
-        {/* Sección: Catálogo Público / Compartir en la Web */}
-        <div className="card space-y-6">
-          <div>
-            <h3 className="text-sm font-bold text-primary uppercase tracking-wider flex items-center gap-2">
-              <Globe size={16} className="text-[var(--accent)]" /> Compartir en la Web
-            </h3>
-            <p className="text-[10px] text-secondary uppercase tracking-widest mt-1">Configuración de la tienda pública</p>
+        {/* Sección: Visibilidad y Enlace Web */}
+        <div ref={visibilitySectionRef} className="card space-y-6">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-primary uppercase tracking-wider flex items-center gap-2">
+                <Globe size={16} className="text-[var(--accent)]" /> Visibilidad del Catálogo
+              </h3>
+              <p className="text-[10px] text-secondary uppercase tracking-widest mt-1">
+                Elige si aparecerá en la página de catálogos o solo por enlace directo
+              </p>
+            </div>
+            {!catalogId && visibilityChoice === null && (
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-500/15 text-amber-500 border border-amber-500/30 flex-shrink-0">
+                Requerido
+              </span>
+            )}
           </div>
 
           <div className="space-y-4 border-t border-border pt-4">
@@ -415,32 +462,77 @@ export const CatalogFormPage = () => {
               />
             )}
 
-            <Switch
-              label="Hacer público en la web"
-              subtitle="Permite que cualquier persona acceda al catálogo con el enlace"
-              checked={form.is_public}
-              onChange={(checked) => {
-                setForm(prev => {
-                  const newState = { ...prev, is_public: checked };
-                  if (checked && !prev.slug) {
-                    const suggestedSlug = prev.nombre
-                      .toLowerCase()
-                      .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-                      .replace(/[^a-z0-9-]/g, '-')
-                      .replace(/-+/g, '-')
-                      .replace(/^-|-$/g, '');
-                    newState.slug = suggestedSlug;
-                    validateSlug(suggestedSlug);
-                  }
-                  return newState;
-                });
-              }}
-            />
+            <div className="space-y-2 pt-2">
+              <label className="block text-xs font-bold text-primary uppercase tracking-wider">
+                ¿Cómo quieres que sea tu catálogo?
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => handleVisibilitySelect('public')}
+                  aria-pressed={visibilityChoice === 'public'}
+                  className={`text-left p-3.5 rounded-xl border transition-all flex items-start gap-3 ${
+                    visibilityChoice === 'public'
+                      ? 'border-[var(--accent)] bg-[var(--accent)]/10 ring-1 ring-[var(--accent)]/40'
+                      : 'border-border bg-surface hover:border-[var(--accent)]/40'
+                  }`}
+                >
+                  <div
+                    className={`p-2 rounded-lg flex-shrink-0 ${
+                      visibilityChoice === 'public'
+                        ? 'bg-[var(--accent)] text-[var(--accent-text)]'
+                        : 'bg-surface-hover text-secondary'
+                    }`}
+                  >
+                    <Globe size={16} />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-primary">Público</p>
+                    <p className="text-[11px] text-secondary leading-snug mt-0.5">
+                      Aparece en la página de catálogos y cualquier persona puede encontrarlo.
+                    </p>
+                  </div>
+                </button>
 
-            {form.is_public && (
+                <button
+                  type="button"
+                  onClick={() => handleVisibilitySelect('private')}
+                  aria-pressed={visibilityChoice === 'private'}
+                  className={`text-left p-3.5 rounded-xl border transition-all flex items-start gap-3 ${
+                    visibilityChoice === 'private'
+                      ? 'border-[var(--accent)] bg-[var(--accent)]/10 ring-1 ring-[var(--accent)]/40'
+                      : 'border-border bg-surface hover:border-[var(--accent)]/40'
+                  }`}
+                >
+                  <div
+                    className={`p-2 rounded-lg flex-shrink-0 ${
+                      visibilityChoice === 'private'
+                        ? 'bg-[var(--accent)] text-[var(--accent-text)]'
+                        : 'bg-surface-hover text-secondary'
+                    }`}
+                  >
+                    <Lock size={16} />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-primary">Privado</p>
+                    <p className="text-[11px] text-secondary leading-snug mt-0.5">
+                      No sale en la página de catálogos. Solo se accede con el enlace directo.
+                    </p>
+                  </div>
+                </button>
+              </div>
+
+              {visibilityError && (
+                <p className="text-xs text-red-500 font-medium flex items-center gap-1 pt-1">
+                  <AlertCircle size={12} /> {visibilityError}
+                </p>
+              )}
+            </div>
+
+            {visibilityChoice !== null && (
               <div className="space-y-2 animate-in fade-in slide-in-from-top-2 duration-300">
                 <Input
-                  label="Enlace del Catálogo (Slug)"
+                  label="Enlace directo del Catálogo (Slug)"
                   placeholder="ej: mi-tienda"
                   value={form.slug}
                   onChange={(e) => handleSlugChange(e.target.value)}
@@ -460,8 +552,17 @@ export const CatalogFormPage = () => {
                   </p>
                 ) : (
                   form.slug && (
-                    <p className="text-[11px] text-green-500 font-medium bg-green-500/10 p-2 rounded border border-green-500/20">
-                      Tu tienda estará disponible en: <br />
+                    <p
+                      className={`text-[11px] font-medium p-2.5 rounded border ${
+                        visibilityChoice === 'private'
+                          ? 'text-amber-400 bg-amber-500/10 border-amber-500/20'
+                          : 'text-green-500 bg-green-500/10 border-green-500/20'
+                      }`}
+                    >
+                      {visibilityChoice === 'private'
+                        ? 'Catálogo privado (no saldrá en la página de catálogos). Enlace directo:'
+                        : 'Tu tienda aparecerá en la página de catálogos y estará disponible en:'}{' '}
+                      <br />
                       <span className="underline font-bold select-all">
                         {getAppUrl().replace(/^(https?:\/\/)/, '')}/{form.slug}
                       </span>
