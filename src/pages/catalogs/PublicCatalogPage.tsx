@@ -1229,10 +1229,13 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
       messageText += `   - Cantidad: *${item.quantity}*\n`;
       messageText += `   - Precio: ${price} ${currency}\n`;
       messageText += `   - Subtotal: *${subtotal} ${currency}*\n`;
-      if (item.product.delivery_cost !== null && item.product.delivery_cost !== undefined) {
-        const dText = Number(item.product.delivery_cost) === 0 ? 'Gratis' : `${item.product.delivery_cost} ${item.product.delivery_currency || 'CUP'}`;
-        messageText += `   - Domicilio: ${dText}\n`;
-      }
+      const dText =
+        item.product.delivery_cost !== null && item.product.delivery_cost !== undefined
+          ? Number(item.product.delivery_cost) === 0
+            ? 'Gratis'
+            : `${item.product.delivery_cost} ${item.product.delivery_currency || 'CUP'}`
+          : 'A coordinar';
+      messageText += `   - Domicilio: ${dText}\n`;
       if (item.product.delivery_time_value !== null && item.product.delivery_time_value !== undefined) {
         const uText = item.product.delivery_time_unit === 'days' ? (Number(item.product.delivery_time_value) === 1 ? 'día' : 'días') : (Number(item.product.delivery_time_value) === 1 ? 'hora' : 'horas');
         messageText += `   - Tiempo de entrega: ${item.product.delivery_time_value} ${uText}\n`;

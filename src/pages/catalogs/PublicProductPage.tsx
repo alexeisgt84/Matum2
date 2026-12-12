@@ -864,10 +864,13 @@ export const PublicProductPage: React.FC = () => {
     if (unitPrice > 0) {
       messageText += `  *Subtotal:* ${totalPrice.toLocaleString()} ${product.currency}\n`;
     }
-    if (product.delivery_cost !== null && product.delivery_cost !== undefined) {
-      const dText = Number(product.delivery_cost) === 0 ? 'Gratis' : `${product.delivery_cost} ${product.delivery_currency || 'CUP'}`;
-      messageText += `  *Domicilio:* ${dText}\n`;
-    }
+    const dText =
+      product.delivery_cost !== null && product.delivery_cost !== undefined
+        ? Number(product.delivery_cost) === 0
+          ? 'Gratis'
+          : `${product.delivery_cost} ${product.delivery_currency || 'CUP'}`
+        : 'A coordinar';
+    messageText += `  *Domicilio:* ${dText}\n`;
     if (product.delivery_time_value !== null && product.delivery_time_value !== undefined) {
       const uText = product.delivery_time_unit === 'days' ? (Number(product.delivery_time_value) === 1 ? 'día' : 'días') : (Number(product.delivery_time_value) === 1 ? 'hora' : 'horas');
       messageText += `  *Tiempo de entrega:* ${product.delivery_time_value} ${uText}\n`;

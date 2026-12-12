@@ -723,11 +723,15 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                   <Truck size={14} className="text-sky-400" />
                   <span>Domicilio y Tiempo de Entrega</span>
                 </div>
-                {form.delivery_cost === '0' && (
+                {form.delivery_cost === '0' ? (
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
                     Envío Gratis
                   </span>
-                )}
+                ) : !form.delivery_cost ? (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-400 border border-sky-500/30">
+                    A coordinar
+                  </span>
+                ) : null}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
@@ -749,7 +753,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                         type="number"
                         min={0}
                         step={form.delivery_currency === 'USD' ? 0.25 : 10}
-                        placeholder="Ej: 500 (Opcional)"
+                        placeholder="Vacío = A coordinar (0 = Gratis)"
                         value={form.delivery_cost || ''}
                         onChange={(e) => setForm(prev => ({ ...prev, delivery_cost: e.target.value }))}
                         disabled={isAnalyzing}

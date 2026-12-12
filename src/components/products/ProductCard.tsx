@@ -364,12 +364,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                 +{product.commission_amount} {product.commission_currency || 'CUP'}
               </span>
             ) : null}
-            {product.delivery_cost !== null && product.delivery_cost !== undefined ? (
-              <span className="text-[9px] bg-sky-500/10 text-sky-400 border border-sky-500/20 px-1 py-0.5 rounded-md font-bold flex items-center gap-0.5 select-none" title="Costo de entrega a domicilio">
-                <Truck size={9} />
-                {Number(product.delivery_cost) === 0 ? 'Envío gratis' : `${product.delivery_cost} ${product.delivery_currency || 'CUP'}`}
-              </span>
-            ) : null}
+            <span className="text-[9px] bg-sky-500/10 text-sky-400 border border-sky-500/20 px-1 py-0.5 rounded-md font-bold flex items-center gap-0.5 select-none" title="Costo de entrega a domicilio">
+              <Truck size={9} />
+              {product.delivery_cost !== null && product.delivery_cost !== undefined
+                ? Number(product.delivery_cost) === 0
+                  ? 'Envío gratis'
+                  : `${product.delivery_cost} ${product.delivery_currency || 'CUP'}`
+                : 'A coordinar'}
+            </span>
             {product.delivery_time_value !== null && product.delivery_time_value !== undefined ? (
               <span className="text-[9px] bg-sky-500/10 text-sky-300 border border-sky-500/20 px-1 py-0.5 rounded-md font-bold flex items-center gap-0.5 select-none" title="Tiempo de entrega estimado">
                 <Clock size={9} />

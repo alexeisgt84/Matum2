@@ -270,29 +270,25 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           </div>
         </div>
 
-        {((product.delivery_cost !== null && product.delivery_cost !== undefined) ||
-          (showCommission && (product.commission_amount ?? 0) > 0) ||
-          Boolean(product.warranty && product.warranty.trim())) && (
-          <div className="flex flex-col gap-0.5 text-[9px] leading-tight">
-            {product.delivery_cost !== null && product.delivery_cost !== undefined && (
-              <span className="text-secondary truncate">
-                {Number(product.delivery_cost) === 0
-                  ? 'Domicilio: Gratis'
-                  : `Domicilio: ${product.delivery_cost} ${product.delivery_currency || 'CUP'}`}
-              </span>
-            )}
-            {product.warranty && product.warranty.trim() && (
-              <span className="text-emerald-600 dark:text-emerald-400 font-medium truncate">
-                Garantía: {product.warranty.trim()}
-              </span>
-            )}
-            {showCommission && (product.commission_amount ?? 0) > 0 && (
-              <span className="text-emerald-600 dark:text-emerald-400 font-medium truncate">
-                Comisión: +{product.commission_amount} {product.commission_currency || 'CUP'}
-              </span>
-            )}
-          </div>
-        )}
+        <div className="flex flex-col gap-0.5 text-[9px] leading-tight">
+          <span className="text-secondary truncate">
+            {product.delivery_cost !== null && product.delivery_cost !== undefined
+              ? Number(product.delivery_cost) === 0
+                ? 'Domicilio: Gratis'
+                : `Domicilio: ${product.delivery_cost} ${product.delivery_currency || 'CUP'}`
+              : 'Domicilio: A coordinar'}
+          </span>
+          {product.warranty && product.warranty.trim() && (
+            <span className="text-emerald-600 dark:text-emerald-400 font-medium truncate">
+              Garantía: {product.warranty.trim()}
+            </span>
+          )}
+          {showCommission && (product.commission_amount ?? 0) > 0 && (
+            <span className="text-emerald-600 dark:text-emerald-400 font-medium truncate">
+              Comisión: +{product.commission_amount} {product.commission_currency || 'CUP'}
+            </span>
+          )}
+        </div>
       </div>
     </article>
   );

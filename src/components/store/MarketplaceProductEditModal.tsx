@@ -159,7 +159,7 @@ export const MarketplaceProductEditModal: React.FC<MarketplaceProductEditModalPr
           <div>
             <label className="block text-xs font-semibold text-secondary mb-1 flex items-center gap-1.5">
               <Truck size={13} className="text-accent" />
-              Costo de Domicilio (opcional, 0 = Gratis)
+              Costo de Domicilio (0 = Gratis, vacío = A coordinar)
             </label>
             <div className="flex gap-2">
               <input
@@ -168,7 +168,7 @@ export const MarketplaceProductEditModal: React.FC<MarketplaceProductEditModalPr
                 min="0"
                 value={deliveryCost}
                 onChange={e => setDeliveryCost(e.target.value)}
-                placeholder="0 (Gratis)"
+                placeholder="Vacío = A coordinar (0 = Gratis)"
                 className="flex-1 px-3.5 py-2.5 rounded-xl bg-background border border-border focus:border-accent text-sm text-primary outline-none transition-colors"
               />
               <select
