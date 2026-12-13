@@ -85,6 +85,16 @@ export const ImageStudioModal: React.FC<ImageStudioModalProps> = ({
     return () => observer.disconnect();
   }, []);
 
+  // Resetear estado del editor cuando cambia la imagen o se abre el modal
+  useEffect(() => {
+    if (!isOpen || !image) return;
+    setCrop({ x: 0, y: 0 });
+    setZoom(1);
+    setRotation(0);
+    setCroppedAreaPixels(null);
+    setEstimatedMetadata(null);
+  }, [isOpen, image]);
+
   // Cargar metadatos originales al recibir la imagen
   useEffect(() => {
     if (!image) return;
@@ -209,7 +219,7 @@ export const ImageStudioModal: React.FC<ImageStudioModalProps> = ({
 
   // Actualizar estimación de peso y resolución en vivo cuando cambian las opciones
   useEffect(() => {
-    if (!image || !croppedAreaPixels) return;
+    if (!isOpen || !image || !croppedAreaPixels || loading) return;
     let active = true;
     const updateEstimate = async () => {
       setEstimating(true);
@@ -231,35 +241,36 @@ export const ImageStudioModal: React.FC<ImageStudioModalProps> = ({
       }
     };
 
-    const timer = setTimeout(updateEstimate, 250);
+    const timer = setTimeout(updateEstimate, 500);
     return () => {
       active = false;
       clearTimeout(timer);
     };
-  }, [image, croppedAreaPixels, rotation, format, quality, maxMegapixels]);
+  }, [isOpen, image, croppedAreaPixels, rotation, format, quality, maxMegapixels, loading]);
 
   const handleRotateLeft = () => setRotation((prev) => (prev - 90 + 360) % 360);
   const handleRotateRight = () => setRotation((prev) => (prev + 90) % 360);
 
   const handleConfirmProcess = async () => {
-    if (!image || !croppedAreaPixels) return;
+    if (!image) return;
     setLoading(true);
 
     try {
       const { blob, metadata } = await processStudioImage(image, {
-        pixelCrop: croppedAreaPixels,
+        pixelCrop: croppedAreaPixels || undefined,
         rotation,
         format,
         quality,
         maxMegapixels: maxMegapixels > 0 ? maxMegapixels : undefined
       });
 
+      const actualFormat = blob.type || format;
       let ext = 'webp';
-      if (format === 'image/jpeg') ext = 'jpg';
-      if (format === 'image/png') ext = 'png';
+      if (actualFormat === 'image/jpeg') ext = 'jpg';
+      else if (actualFormat === 'image/png') ext = 'png';
 
       const fileName = `studio_${Date.now()}.${ext}`;
-      const processedFile = new File([blob], fileName, { type: blob.type });
+      const processedFile = new File([blob], fileName, { type: actualFormat });
 
       toast.success(
         `Imagen optimizada: ${metadata.megapixels} MP (${formatBytes(metadata.sizeBytes)})`,

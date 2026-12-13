@@ -58,18 +58,31 @@ export const ImageUpload: React.FC<ImageUploadProps> = ({
     };
   }, [selectedImage]);
 
-  const processAndOpenCropper = async (file: File | Blob) => {
-    let fileToProcess = file;
-    const fileName = (file as File).name || 'image.jpg';
+  const isHeicBlob = async (blob: Blob): Promise<boolean> => {
+    const fileName = (blob as File).name || '';
     const extension = fileName.split('.').pop()?.toLowerCase();
-
-    // Soporte para formato HEIC / HEIF (iPhone)
     if (
-      file.type === 'image/heic' ||
-      file.type === 'image/heif' ||
+      blob.type === 'image/heic' ||
+      blob.type === 'image/heif' ||
       extension === 'heic' ||
       extension === 'heif'
     ) {
+      return true;
+    }
+    try {
+      const headerBuffer = await blob.slice(0, 16).arrayBuffer();
+      const headerStr = String.fromCharCode(...new Uint8Array(headerBuffer));
+      return /ftyp(heic|heix|hevc|hevx|heim|heis|mif1|msf1)/i.test(headerStr);
+    } catch {
+      return false;
+    }
+  };
+
+  const processAndOpenCropper = async (file: File | Blob) => {
+    let fileToProcess = file;
+
+    // Soporte para formato HEIC / HEIF (iPhone / Android galería sin extensión)
+    if (await isHeicBlob(file)) {
       setIsConverting(true);
       const toastId = toast.loading('Convirtiendo formato de iPhone...');
       try {

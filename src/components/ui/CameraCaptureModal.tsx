@@ -49,6 +49,7 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
       streamRef.current = stream;
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
+        await videoRef.current.play().catch(() => {});
       }
     } catch (err: any) {
       const name = err?.name || '';
@@ -59,7 +60,6 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
       } else {
         setError('No se pudo iniciar la cámara. Intenta subir una imagen desde tus archivos.');
       }
-    } finally {
       setIsLoading(false);
     }
   }, [stopStream]);
@@ -79,7 +79,7 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
 
   const handleCapture = () => {
     const video = videoRef.current;
-    if (!video || !video.videoWidth || !video.videoHeight) return;
+    if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
 
     const canvas = document.createElement('canvas');
     canvas.width = video.videoWidth;
@@ -136,6 +136,8 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
             autoPlay
             playsInline
             muted
+            onLoadedData={() => setIsLoading(false)}
+            onPlaying={() => setIsLoading(false)}
             className={`w-full h-full object-cover ${error ? 'hidden' : 'block'}`}
           />
 
