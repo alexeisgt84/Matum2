@@ -510,4 +510,237 @@ describe('PublicProductPage - enlaces y etiquetas al compartir en APK nativa', (
       'Relacionado Otra Categoría',
     ]);
   });
+
+  it('en tienda que no es tipo Nazaar dirige el pedido por WhatsApp al footer_phone ignorando contact_phone del producto y teléfono del dueño', async () => {
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+
+    vi.mocked(supabase.from).mockImplementation((table: string) => {
+      if (table === 'system_settings') {
+        return {
+          select: vi.fn().mockResolvedValue({
+            data: [{ key: 'app_url', value: 'nazaar.shop' }],
+            error: null,
+          }),
+        } as any;
+      }
+      if (table === 'catalogs') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: {
+                  id: 'cat-1',
+                  slug: 'mi-tienda',
+                  name: 'Mi Tienda',
+                  user_id: 'owner-1',
+                  is_active: true,
+                  is_public: true,
+                  is_blocked: false,
+                  catalog_type: 'store',
+                  footer_phone: '+53 52223333',
+                },
+                error: null,
+              }),
+            }),
+          }),
+        } as any;
+      }
+      if (table === 'products') {
+        return {
+          select: vi.fn().mockImplementation((cols: string) => {
+            if (cols.includes('position')) {
+              return {
+                eq: vi.fn().mockReturnValue({
+                  eq: vi.fn().mockReturnValue({
+                    neq: vi.fn().mockReturnValue({
+                      order: vi.fn().mockReturnValue({
+                        order: vi.fn().mockReturnValue({
+                          limit: vi.fn().mockResolvedValue({ data: [], error: null }),
+                        }),
+                      }),
+                    }),
+                  }),
+                }),
+              };
+            }
+            return {
+              eq: vi.fn().mockReturnValue({
+                eq: vi.fn().mockReturnValue({
+                  maybeSingle: vi.fn().mockResolvedValue({
+                    data: {
+                      id: 'p1',
+                      catalog_id: 'cat-1',
+                      name: 'Zapatilla Pro',
+                      price: 2500,
+                      currency: 'CUP',
+                      contact_phone: '5351110000',
+                      is_active: true,
+                      is_out_of_stock: false,
+                      stock_status: 'available',
+                    },
+                    error: null,
+                  }),
+                }),
+              }),
+            };
+          }),
+        } as any;
+      }
+      if (table === 'users') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: { phone: '5359998888', plan: 'free' },
+                error: null,
+              }),
+            }),
+          }),
+        } as any;
+      }
+      return {} as any;
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/mi-tienda/p/p1']}>
+        <Routes>
+          <Route path="/:slug/p/:productId" element={<PublicProductPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Zapatilla Pro' })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Pedir por WhatsApp/i }));
+
+    fireEvent.change(screen.getByPlaceholderText(/Juan Pérez/i), { target: { value: 'Carlos' } });
+    fireEvent.change(screen.getByPlaceholderText(/52345678/i), { target: { value: '51234567' } });
+    fireEvent.change(screen.getByPlaceholderText(/Calle/i), { target: { value: 'Calle 23 #100' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /Enviar pedido/i }));
+
+    expect(openSpy).toHaveBeenCalledTimes(1);
+    const [calledUrl] = openSpy.mock.calls[0];
+    expect(String(calledUrl)).toMatch(/^https:\/\/wa\.me\/5352223333\?text=/);
+
+    openSpy.mockRestore();
+  });
+
+  it('en tienda que no es tipo Nazaar sin footer_phone usa el teléfono del dueño al hacer pedido por WhatsApp', async () => {
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+
+    vi.mocked(supabase.from).mockImplementation((table: string) => {
+      if (table === 'system_settings') {
+        return {
+          select: vi.fn().mockResolvedValue({
+            data: [{ key: 'app_url', value: 'nazaar.shop' }],
+            error: null,
+          }),
+        } as any;
+      }
+      if (table === 'catalogs') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: {
+                  id: 'cat-1',
+                  slug: 'mi-tienda',
+                  name: 'Mi Tienda',
+                  user_id: 'owner-1',
+                  is_active: true,
+                  is_public: true,
+                  is_blocked: false,
+                  catalog_type: 'store',
+                  footer_phone: null,
+                },
+                error: null,
+              }),
+            }),
+          }),
+        } as any;
+      }
+      if (table === 'products') {
+        return {
+          select: vi.fn().mockImplementation((cols: string) => {
+            if (cols.includes('position')) {
+              return {
+                eq: vi.fn().mockReturnValue({
+                  eq: vi.fn().mockReturnValue({
+                    neq: vi.fn().mockReturnValue({
+                      order: vi.fn().mockReturnValue({
+                        order: vi.fn().mockReturnValue({
+                          limit: vi.fn().mockResolvedValue({ data: [], error: null }),
+                        }),
+                      }),
+                    }),
+                  }),
+                }),
+              };
+            }
+            return {
+              eq: vi.fn().mockReturnValue({
+                eq: vi.fn().mockReturnValue({
+                  maybeSingle: vi.fn().mockResolvedValue({
+                    data: {
+                      id: 'p1',
+                      catalog_id: 'cat-1',
+                      name: 'Zapatilla Pro',
+                      price: 2500,
+                      currency: 'CUP',
+                      contact_phone: '5351110000',
+                      is_active: true,
+                      is_out_of_stock: false,
+                      stock_status: 'available',
+                    },
+                    error: null,
+                  }),
+                }),
+              }),
+            };
+          }),
+        } as any;
+      }
+      if (table === 'users') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: { phone: '5359998888', plan: 'free' },
+                error: null,
+              }),
+            }),
+          }),
+        } as any;
+      }
+      return {} as any;
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/mi-tienda/p/p1']}>
+        <Routes>
+          <Route path="/:slug/p/:productId" element={<PublicProductPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Zapatilla Pro' })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Pedir por WhatsApp/i }));
+
+    fireEvent.change(screen.getByPlaceholderText(/Juan Pérez/i), { target: { value: 'Carlos' } });
+    fireEvent.change(screen.getByPlaceholderText(/52345678/i), { target: { value: '51234567' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /Enviar pedido/i }));
+
+    expect(openSpy).toHaveBeenCalledTimes(1);
+    const [calledUrl] = openSpy.mock.calls[0];
+    expect(String(calledUrl)).toMatch(/^https:\/\/wa\.me\/5359998888\?text=/);
+
+    openSpy.mockRestore();
+  });
 });

@@ -33,7 +33,13 @@ import {
   getPriceParts,
   getPriceText,
 } from '../../lib/pricing';
-import { buildWhatsAppUrl, isSamePhone } from '../../lib/whatsapp';
+import {
+  buildWhatsAppUrl,
+  isMarketplaceCatalog,
+  isSamePhone,
+  resolveProductWhatsAppPhone,
+  resolveStoreWhatsAppPhone,
+} from '../../lib/whatsapp';
 import { toggleMarketplaceStock } from '../../lib/marketplace';
 import { MarketplaceProductEditModal } from '../../components/store/MarketplaceProductEditModal';
 import { applyStoreSeo } from '../../lib/seo';
@@ -131,8 +137,11 @@ export const PublicProductPage: React.FC = () => {
   const [catalog, setCatalog] = useState<PublicCatalog | null>(() => initialCatalog);
   const [product, setProduct] = useState<PublicProduct | null>(() => initialProduct);
   const [relatedProducts, setRelatedProducts] = useState<PublicProduct[]>(() => initialRelated);
-  const [vendorPhone, setVendorPhone] = useState<string>(
-    () => initialSessionEntry?.vendorPhone || navState?.vendorPhone || initialCatalog?.footer_phone || ''
+  const [vendorPhone, setVendorPhone] = useState<string>(() =>
+    resolveStoreWhatsAppPhone(
+      initialCatalog,
+      initialSessionEntry?.vendorPhone || navState?.vendorPhone
+    )
   );
   const [vendorPlan, setVendorPlan] = useState<string>(
     () => initialSessionEntry?.vendorPlan || navState?.vendorPlan || 'free'
@@ -149,11 +158,7 @@ export const PublicProductPage: React.FC = () => {
   const [isAdPromoteOpen, setIsAdPromoteOpen] = useState(false);
   const [promotedProductIds, setPromotedProductIds] = useState<Set<string>>(() => new Set());
 
-  const isMarketplace = Boolean(
-    catalog?.catalog_type === 'marketplace' ||
-    (catalog?.name && /naz+a+r/i.test(catalog.name)) ||
-    (catalog?.slug && /naz+a+r/i.test(catalog.slug))
-  );
+  const isMarketplace = isMarketplaceCatalog(catalog);
   const isProductOwner = Boolean(
     user?.phone && product?.contact_phone && isSamePhone(user.phone, product.contact_phone)
   );
@@ -334,10 +339,10 @@ export const PublicProductPage: React.FC = () => {
         setProduct(hydratedProduct);
         setRelatedProducts(hydratedRelated);
         setVendorPhone(
-          currentSession?.vendorPhone ||
-            currentNavState?.vendorPhone ||
-            hydratedCatalog?.footer_phone ||
-            ''
+          resolveStoreWhatsAppPhone(
+            hydratedCatalog,
+            currentSession?.vendorPhone || currentNavState?.vendorPhone
+          )
         );
         setVendorPlan(
           currentSession?.vendorPlan || currentNavState?.vendorPlan || 'free'
@@ -377,7 +382,7 @@ export const PublicProductPage: React.FC = () => {
         } else {
           setCatalog(cachedCat);
           setProduct(cachedProd);
-          setVendorPhone(cachedCat._vendorInfo?.vendorPhone || cachedCat.footer_phone || '');
+          setVendorPhone(resolveStoreWhatsAppPhone(cachedCat, cachedCat._vendorInfo?.vendorPhone));
           setVendorPlan(cachedCat._vendorInfo?.vendorPlan || 'free');
         }
         setLoading(false);
@@ -425,8 +430,25 @@ export const PublicProductPage: React.FC = () => {
         }
 
         if (!catData.is_active) {
-          saveVerifiedStoreSession(slug, { catalog: catData });
-          await saveCatalogToCache({ ...catData, slug: (catData as any).slug || slug });
+          let inactivePhone = resolveStoreWhatsAppPhone(catData);
+          if (!inactivePhone && catData.user_id) {
+            try {
+              const { data: ownerData } = await supabase
+                .from('users')
+                .select('phone')
+                .eq('id', catData.user_id)
+                .maybeSingle();
+              inactivePhone = resolveStoreWhatsAppPhone(catData, ownerData?.phone);
+            } catch {
+              // Si no se puede consultar el teléfono del dueño, se mantiene vacío
+            }
+          }
+          setVendorPhone(inactivePhone);
+          saveVerifiedStoreSession(slug, { catalog: catData, vendorPhone: inactivePhone });
+          await saveCatalogToCache(
+            { ...catData, slug: (catData as any).slug || slug },
+            inactivePhone ? { vendorPhone: inactivePhone } : undefined
+          );
           setCatalog(catData);
           setProduct(null);
           setError(null);
@@ -437,7 +459,7 @@ export const PublicProductPage: React.FC = () => {
         setCatalog(catData);
         if (!hasHydratedView && cachedProd && cachedCat?.id === catData.id) {
           setProduct(cachedProd);
-          setVendorPhone(cachedCat._vendorInfo?.vendorPhone || catData.footer_phone || '');
+          setVendorPhone(resolveStoreWhatsAppPhone(catData, cachedCat._vendorInfo?.vendorPhone));
           setVendorPlan(cachedCat._vendorInfo?.vendorPlan || 'free');
           setLoading(false);
         }
@@ -475,7 +497,7 @@ export const PublicProductPage: React.FC = () => {
           return;
         }
 
-        const vPhone = userResult.data?.phone || catData.footer_phone || '';
+        const vPhone = resolveStoreWhatsAppPhone(catData, userResult.data?.phone);
         const vPlan = userResult.data?.plan || 'free';
 
         const currentProd = prodResult.data;
@@ -529,7 +551,7 @@ export const PublicProductPage: React.FC = () => {
           } else {
             setCatalog(cachedCat);
             setProduct(cachedProd);
-            setVendorPhone(cachedCat._vendorInfo?.vendorPhone || cachedCat.footer_phone || '');
+            setVendorPhone(resolveStoreWhatsAppPhone(cachedCat, cachedCat._vendorInfo?.vendorPhone));
             setVendorPlan(cachedCat._vendorInfo?.vendorPlan || 'free');
           }
         } else {
@@ -917,9 +939,7 @@ export const PublicProductPage: React.FC = () => {
       // ignore storage errors
     }
 
-    const targetPhone = (isMarketplace && product?.contact_phone)
-      ? product.contact_phone
-      : (product?.contact_phone || vendorPhone);
+    const targetPhone = resolveProductWhatsAppPhone(catalog, product?.contact_phone, vendorPhone);
 
     window.open(buildWhatsAppUrl(targetPhone, messageText), '_blank');
     setIsOrderModalOpen(false);
@@ -931,7 +951,7 @@ export const PublicProductPage: React.FC = () => {
   }
 
   if (!error && catalog && catalog.is_active === false) {
-    return <CatalogInactiveView catalog={catalog} />;
+    return <CatalogInactiveView catalog={catalog} fallbackPhone={vendorPhone} />;
   }
 
   if (error || !product || !catalog) {

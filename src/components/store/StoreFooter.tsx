@@ -3,13 +3,14 @@ import { Link } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft, Check, Clock, Coins, Copy, Mail, MapPin, Phone, Settings } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import type { PublicCatalog } from '../../types/store';
-import { buildWhatsAppUrl } from '../../lib/whatsapp';
+import { buildWhatsAppUrl, isMarketplaceCatalog } from '../../lib/whatsapp';
 import { FacebookIcon, InstagramIcon } from './SocialIcons';
 
 interface StoreFooterProps {
   catalog: PublicCatalog;
   slug?: string;
   titleColor?: string;
+  vendorPhone?: string;
   hasCatalogRole: boolean;
   affiliate: {
     isLoggedIn: boolean;
@@ -25,6 +26,7 @@ export const StoreFooter: React.FC<StoreFooterProps> = ({
   catalog,
   slug,
   titleColor,
+  vendorPhone,
   hasCatalogRole,
   affiliate,
 }) => {
@@ -32,6 +34,9 @@ export const StoreFooter: React.FC<StoreFooterProps> = ({
   const [applying, setApplying] = useState(false);
   const desc = catalog.description || '';
   const longDesc = desc.length > 180;
+  const isMarketplace = isMarketplaceCatalog(catalog);
+  const contactPhone =
+    catalog.footer_phone?.trim() || (!isMarketplace ? vendorPhone?.trim() || '' : '');
 
   return (
     <footer className="w-full bg-surface border-t border-border mt-8 py-6 px-3">
@@ -109,15 +114,15 @@ export const StoreFooter: React.FC<StoreFooterProps> = ({
         )}
 
         {/* Contacto */}
-        {(catalog.footer_phone || catalog.footer_email || catalog.footer_instagram || catalog.footer_facebook) && (
+        {(contactPhone || catalog.footer_email || catalog.footer_instagram || catalog.footer_facebook) && (
           <div className="space-y-2">
             <h5 className="text-[11px] font-semibold text-primary">Contacto</h5>
             <ul className="space-y-1.5 text-[11px] text-secondary">
-              {catalog.footer_phone && (
+              {contactPhone && (
                 <li className="flex items-center gap-1.5">
                   <Phone size={13} className="text-[var(--accent)] flex-shrink-0" />
-                  <a href={buildWhatsAppUrl(catalog.footer_phone)} target="_blank" rel="noreferrer" className="hover:text-primary hover:underline">
-                    {catalog.footer_phone}
+                  <a href={buildWhatsAppUrl(contactPhone)} target="_blank" rel="noreferrer" className="hover:text-primary hover:underline">
+                    {contactPhone}
                   </a>
                 </li>
               )}

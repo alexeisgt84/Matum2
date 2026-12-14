@@ -23,7 +23,13 @@ import {
   getPriceText,
   getUnifiedTotal,
 } from '../../lib/pricing';
-import { buildWhatsAppUrl, isSamePhone } from '../../lib/whatsapp';
+import {
+  buildWhatsAppUrl,
+  isMarketplaceCatalog,
+  isSamePhone,
+  resolveProductWhatsAppPhone,
+  resolveStoreWhatsAppPhone,
+} from '../../lib/whatsapp';
 import { toggleMarketplaceStock } from '../../lib/marketplace';
 import { sortCategoriesByOrder } from '../../lib/productCategories';
 import { MarketplaceProductEditModal } from '../../components/store/MarketplaceProductEditModal';
@@ -131,7 +137,9 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
   const [categories, setCategories] = useState<StoreCategory[]>(
     () => returnSession?.categories ?? []
   );
-  const [vendorPhone, setVendorPhone] = useState<string>(() => returnSession?.vendorPhone ?? '');
+  const [vendorPhone, setVendorPhone] = useState<string>(() =>
+    resolveStoreWhatsAppPhone(returnSession?.catalog, returnSession?.vendorPhone)
+  );
   const [vendorPlan, setVendorPlan] = useState<string>(() => returnSession?.vendorPlan ?? 'free');
   const [loading, setLoading] = useState(() => !returnSession);
   const [productsLoading, setProductsLoading] = useState(() => !returnSession?.productsComplete);
@@ -142,11 +150,7 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
   );
   const [followLoading, setFollowLoading] = useState(false);
 
-  const isMarketplace = Boolean(
-    catalog?.catalog_type === 'marketplace' ||
-    (catalog?.name && /naz+a+r/i.test(catalog.name)) ||
-    (catalog?.slug && /naz+a+r/i.test(catalog.slug))
-  );
+  const isMarketplace = isMarketplaceCatalog(catalog);
 
   // Estado de exploración y carrito
   const [searchQuery, setSearchQuery] = useState(() => returnSession?.uiState?.searchQuery ?? '');
@@ -651,11 +655,9 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
 
   const applyCachedPublicCatalog = async (cachedCat: any) => {
     setCatalog(cachedCat);
+    setVendorPhone(resolveStoreWhatsAppPhone(cachedCat, cachedCat._vendorInfo?.vendorPhone));
     if (cachedCat._vendorInfo) {
-      setVendorPhone(cachedCat._vendorInfo.vendorPhone || cachedCat.footer_phone || '');
       setVendorPlan(cachedCat._vendorInfo.vendorPlan || 'free');
-    } else if (cachedCat.footer_phone) {
-      setVendorPhone(cachedCat.footer_phone);
     }
 
     const [cachedProds, cachedCats] = await Promise.all([
@@ -730,14 +732,12 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
         void saveCatalogCategoriesToCache(catData.id, catKeysResult.data);
       }
 
-      let vPhone = catData.footer_phone || '';
-      let vName = 'Vendedor Nazaar';
-      let vPlan = 'free';
+      const ownerPhone = !userResult.error ? userResult.data?.phone : null;
+      const vPhone = resolveStoreWhatsAppPhone(catData, ownerPhone);
+      const vName = (!userResult.error && userResult.data?.full_name) || 'Vendedor Nazaar';
+      const vPlan = (!userResult.error && userResult.data?.plan) || 'free';
+      setVendorPhone(vPhone);
       if (!userResult.error && userResult.data) {
-        vPhone = userResult.data.phone || vPhone;
-        vName = userResult.data.full_name || vName;
-        vPlan = userResult.data.plan || vPlan;
-        setVendorPhone(vPhone);
         setVendorPlan(vPlan);
       }
 
@@ -780,6 +780,7 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
         setError(getBlockedErrorMessage(cachedCat));
       } else if (cachedCat.is_active === false) {
         setCatalog(cachedCat);
+        setVendorPhone(resolveStoreWhatsAppPhone(cachedCat, cachedCat._vendorInfo?.vendorPhone));
         setError(null);
       } else {
         await applyCachedPublicCatalog(cachedCat);
@@ -835,8 +836,25 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
       }
 
       if (!catData.is_active) {
-        saveVerifiedStoreSession(slug, { catalog: catData });
-        await saveCatalogToCache({ ...catData, slug: (catData as any).slug || slug });
+        let inactivePhone = resolveStoreWhatsAppPhone(catData);
+        if (!inactivePhone && catData.user_id) {
+          try {
+            const { data: ownerData } = await supabase
+              .from('users')
+              .select('phone')
+              .eq('id', catData.user_id)
+              .maybeSingle();
+            inactivePhone = resolveStoreWhatsAppPhone(catData, ownerData?.phone);
+          } catch {
+            // Si no se puede consultar el teléfono del dueño, se mantiene vacío
+          }
+        }
+        setVendorPhone(inactivePhone);
+        saveVerifiedStoreSession(slug, { catalog: catData, vendorPhone: inactivePhone });
+        await saveCatalogToCache(
+          { ...catData, slug: (catData as any).slug || slug },
+          inactivePhone ? { vendorPhone: inactivePhone } : undefined
+        );
         setCatalog(catData);
         setError(null);
         setLoading(false);
@@ -1479,9 +1497,7 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
     }
     messageText += `\n¿Está disponible?`;
 
-    const targetPhone = (isMarketplace && product.contact_phone)
-      ? product.contact_phone
-      : (product.contact_phone || vendorPhone);
+    const targetPhone = resolveProductWhatsAppPhone(catalog, product.contact_phone, vendorPhone);
 
     window.open(buildWhatsAppUrl(targetPhone, messageText), '_blank');
   };
@@ -1584,7 +1600,7 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
   }
 
   if (catalog.is_active === false) {
-    return <CatalogInactiveView catalog={catalog} />;
+    return <CatalogInactiveView catalog={catalog} fallbackPhone={vendorPhone} />;
   }
 
   return (
@@ -1934,6 +1950,7 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
         catalog={catalog}
         slug={slug}
         titleColor={titleColor}
+        vendorPhone={vendorPhone}
         hasCatalogRole={hasCatalogRole}
         affiliate={{
           isLoggedIn: !!user,

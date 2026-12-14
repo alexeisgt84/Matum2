@@ -590,11 +590,17 @@ describe('PublicCatalogPage - categorías de productos disponibles', () => {
     catalogType = 'store',
     products,
     categories,
+    footerPhone = null,
+    ownerPhone = '5355555555',
+    isActive = true,
     ads = [],
   }: {
     catalogType?: 'store' | 'marketplace';
     products: any[];
     categories: any[];
+    footerPhone?: string | null;
+    ownerPhone?: string | null;
+    isActive?: boolean;
     ads?: any[];
   }) => {
     vi.mocked(supabase.from).mockImplementation((table: string) => {
@@ -622,10 +628,11 @@ describe('PublicCatalogPage - categorías de productos disponibles', () => {
                   slug: 'mi-tienda',
                   name: 'Mi Tienda',
                   user_id: 'owner-1',
-                  is_active: true,
+                  is_active: isActive,
                   is_public: true,
                   is_blocked: false,
                   catalog_type: catalogType,
+                  footer_phone: footerPhone,
                 },
                 error: null,
               }),
@@ -652,13 +659,12 @@ describe('PublicCatalogPage - categorías de productos disponibles', () => {
         } as any;
       }
       if (table === 'users') {
+        const userPayload = { data: { phone: ownerPhone, full_name: 'Vendedor', plan: 'free' }, error: null };
         return {
           select: vi.fn().mockReturnValue({
             eq: vi.fn().mockReturnValue({
-              single: vi.fn().mockResolvedValue({
-                data: { phone: '5355555555', full_name: 'Vendedor', plan: 'free' },
-                error: null,
-              }),
+              single: vi.fn().mockResolvedValue(userPayload),
+              maybeSingle: vi.fn().mockResolvedValue(userPayload),
             }),
           }),
         } as any;
@@ -1236,5 +1242,112 @@ describe('PublicCatalogPage - categorías de productos disponibles', () => {
       .getAllByRole('heading', { level: 2 })
       .map(h => h.textContent);
     expect(sectionTitles).toEqual(['Destacados', 'Comida', 'Bebidas', 'Otros productos']);
+  });
+
+  it('en tienda que no es tipo Nazaar dirige todos los vínculos de WhatsApp al teléfono de contacto de la tienda (footer_phone)', async () => {
+    mockStoreQueries({
+      catalogType: 'store',
+      footerPhone: '+53 52223333',
+      ownerPhone: '5359998888',
+      categories: [{ id: 1, name: 'General', icon: 'tag', display_order: 0, is_active: true }],
+      products: [
+        {
+          id: 'p1',
+          name: 'Café Molido',
+          price: 500,
+          currency: 'CUP',
+          category_id: 1,
+          contact_phone: '5351110000',
+          is_active: true,
+          is_out_of_stock: false,
+          stock_status: 'available',
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/mi-tienda']}>
+        <Routes>
+          <Route path="/:slug" element={<PublicCatalogPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Café Molido')).toBeInTheDocument();
+    });
+
+    const heroLink = screen.getByRole('link', { name: /Escríbenos/i });
+    expect(heroLink).toHaveAttribute('href', 'https://wa.me/5352223333');
+
+    const footerPhoneLink = screen.getByRole('link', { name: '+53 52223333' });
+    expect(footerPhoneLink).toHaveAttribute('href', 'https://wa.me/5352223333');
+  });
+
+  it('en tienda que no es tipo Nazaar usa el teléfono del dueño si no hay teléfono de contacto configurado', async () => {
+    mockStoreQueries({
+      catalogType: 'store',
+      footerPhone: '',
+      ownerPhone: '5359998888',
+      categories: [{ id: 1, name: 'General', icon: 'tag', display_order: 0, is_active: true }],
+      products: [
+        {
+          id: 'p1',
+          name: 'Café Molido',
+          price: 500,
+          currency: 'CUP',
+          category_id: 1,
+          is_active: true,
+          is_out_of_stock: false,
+          stock_status: 'available',
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/mi-tienda']}>
+        <Routes>
+          <Route path="/:slug" element={<PublicCatalogPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Café Molido')).toBeInTheDocument();
+    });
+
+    const heroLink = screen.getByRole('link', { name: /Escríbenos/i });
+    expect(heroLink).toHaveAttribute('href', 'https://wa.me/5359998888');
+
+    const footerPhoneLink = screen.getByRole('link', { name: '5359998888' });
+    expect(footerPhoneLink).toHaveAttribute('href', 'https://wa.me/5359998888');
+  });
+
+  it('en tienda inactiva que no es tipo Nazaar usa el teléfono del dueño si footer_phone está vacío', async () => {
+    mockStoreQueries({
+      catalogType: 'store',
+      isActive: false,
+      footerPhone: null,
+      ownerPhone: '5359998888',
+      categories: [],
+      products: [],
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/mi-tienda']}>
+        <Routes>
+          <Route path="/:slug" element={<PublicCatalogPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('link', { name: /Contactar por WhatsApp/i })).toBeInTheDocument();
+    });
+
+    expect(screen.getByRole('link', { name: /Contactar por WhatsApp/i })).toHaveAttribute(
+      'href',
+      'https://wa.me/5359998888'
+    );
   });
 });

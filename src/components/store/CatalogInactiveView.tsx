@@ -5,9 +5,15 @@ import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import type { Catalog } from '../../types/catalog';
 import type { PublicCatalog } from '../../types/store';
+import {
+  buildWhatsAppUrl,
+  normalizeWhatsAppPhone,
+  resolveStoreWhatsAppPhone,
+} from '../../lib/whatsapp';
 
 interface CatalogInactiveViewProps {
   catalog: Partial<Catalog> | Partial<PublicCatalog>;
+  fallbackPhone?: string | null;
 }
 
 interface TimeRemaining {
@@ -46,7 +52,10 @@ const isLightHex = (hex?: string | null): boolean => {
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
-export const CatalogInactiveView: React.FC<CatalogInactiveViewProps> = ({ catalog }) => {
+export const CatalogInactiveView: React.FC<CatalogInactiveViewProps> = ({
+  catalog,
+  fallbackPhone,
+}) => {
   const [timeLeft, setTimeLeft] = useState<TimeRemaining | null>(() =>
     calculateTimeRemaining(catalog.reopen_at)
   );
@@ -76,7 +85,8 @@ export const CatalogInactiveView: React.FC<CatalogInactiveViewProps> = ({ catalo
 
   const reopenDate = catalog.reopen_at ? new Date(catalog.reopen_at) : null;
   const hasValidReopenDate = reopenDate && !Number.isNaN(reopenDate.getTime());
-  const cleanPhone = catalog.footer_phone ? catalog.footer_phone.replace(/[^\d]/g, '') : '';
+  const contactPhone = resolveStoreWhatsAppPhone(catalog, fallbackPhone);
+  const whatsappUrl = normalizeWhatsAppPhone(contactPhone) ? buildWhatsAppUrl(contactPhone) : '';
 
   return (
     <div
@@ -250,9 +260,9 @@ export const CatalogInactiveView: React.FC<CatalogInactiveViewProps> = ({ catalo
 
       {/* Pie discreto */}
       <footer className="relative z-10 flex flex-wrap items-center justify-center gap-3">
-        {cleanPhone && (
+        {whatsappUrl && (
           <a
-            href={`https://wa.me/${cleanPhone}`}
+            href={whatsappUrl}
             target="_blank"
             rel="noopener noreferrer"
             style={{
