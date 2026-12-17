@@ -6,6 +6,8 @@ import {
   getContrastColor,
   type ThemeSource,
 } from '../../hooks/useStoreTheme';
+import { ProductBadgesOverlay, ProductBadgesInline } from '../products/ProductBadges';
+import { normalizeBadgeStyle } from '../../constants/productBadges';
 
 interface ThemePresetGridProps {
   theme: ThemeSource;
@@ -65,13 +67,20 @@ interface ThemePreviewCardProps {
   storeName?: string | null;
   slogan?: string | null;
   theme: ThemeSource;
+  badgeStyle?: string | null;
   onFixField: (field: 'text_color' | 'title_color', color: string) => void;
 }
+
+const PREVIEW_BADGE_CTX = {
+  price_drop_percent: 45,
+  price_drop_expires_at: '2099-12-31T23:59:59.000Z',
+};
 
 export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = ({
   storeName,
   slogan,
   theme,
+  badgeStyle,
   onFixField,
 }) => {
   const warnings = checkThemeContrast(theme);
@@ -154,6 +163,13 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = ({
                     className="relative aspect-square rounded-xl border flex items-center justify-center"
                   >
                     <ShoppingBag size={20} style={{ color: accent }} />
+                    {idx === 0 && (
+                      <ProductBadgesOverlay
+                        badgeContext={PREVIEW_BADGE_CTX}
+                        badgeStyle={badgeStyle}
+                        size="xs"
+                      />
+                    )}
                     <span
                       style={{
                         backgroundColor: accent,
@@ -167,8 +183,13 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = ({
                   <div style={{ color: text }} className="text-[11px] font-medium truncate">
                     {item.name}
                   </div>
-                  <div style={{ color: text }} className="text-base font-extrabold">
-                    {item.price}
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <div style={{ color: text }} className="text-base font-extrabold">
+                      {item.price}
+                    </div>
+                    {idx === 0 && normalizeBadgeStyle(badgeStyle) === 'inline_price' && (
+                      <ProductBadgesInline badgeContext={PREVIEW_BADGE_CTX} short />
+                    )}
                   </div>
                 </div>
               ))}

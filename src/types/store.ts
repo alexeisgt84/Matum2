@@ -16,6 +16,7 @@ export interface PublicCatalog {
   surface_color: string | null;
   text_color?: string | null;
   title_color?: string | null;
+  badge_style?: string | null;
   follow_code?: string | null;
   footer_address?: string | null;
   footer_phone?: string | null;

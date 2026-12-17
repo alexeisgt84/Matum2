@@ -81,7 +81,7 @@ import type { PromoteProductCandidate } from '../../types/ad';
 import type { CartItem, PublicCatalog, PublicProduct } from '../../types/store';
 
 const CATALOG_SELECT =
-  'id, slug, name, slogan, description, user_id, is_active, is_public, inactive_reason, reopen_at, logo_url, cover_url, primary_color, background_color, surface_color, text_color, title_color, follow_code, footer_address, footer_phone, footer_email, footer_schedule, footer_instagram, footer_facebook, min_order_amount, min_order_currency, usd_to_cup_rate, cup_to_usd_rate, display_currency, share_template, enable_affiliates, commission_type, commission_value, min_payout_amount, catalog_type, is_blocked, blocked_reason';
+  'id, slug, name, slogan, description, user_id, is_active, is_public, inactive_reason, reopen_at, logo_url, cover_url, primary_color, background_color, surface_color, text_color, title_color, badge_style, follow_code, footer_address, footer_phone, footer_email, footer_schedule, footer_instagram, footer_facebook, min_order_amount, min_order_currency, usd_to_cup_rate, cup_to_usd_rate, display_currency, share_template, enable_affiliates, commission_type, commission_value, min_payout_amount, catalog_type, is_blocked, blocked_reason';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -1110,6 +1110,7 @@ export const PublicProductPage: React.FC = () => {
               <ProductBadgesOverlay
                 badges={product.badges}
                 badgeContext={product}
+                badgeStyle={catalog?.badge_style}
                 isFeatured={product.is_featured}
                 size="md"
                 className="-top-1.5 right-4"
@@ -1327,6 +1328,7 @@ export const PublicProductPage: React.FC = () => {
                       product={rel}
                       quantity={relQty}
                       price={getPriceParts(rel, pricingCtx)}
+                      badgeStyle={catalog?.badge_style}
                       showCommission={canSeeCommissions}
                       isMarketplace={isMarketplace}
                       onOpen={() =>

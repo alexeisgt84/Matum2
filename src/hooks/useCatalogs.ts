@@ -254,6 +254,7 @@ export const useCatalogs = () => {
             surface_color: form.surface_color || '#131122',
             text_color: form.text_color || '#f8f7ff',
             title_color: form.title_color || '#f8f7ff',
+            badge_style: form.badge_style || 'default',
             is_sequence_scheduled: form.is_sequence_scheduled,
             is_individual_scheduled: form.is_individual_scheduled,
             sequence_start_time: form.sequence_start_time,
@@ -328,6 +329,7 @@ export const useCatalogs = () => {
       if (form.surface_color !== undefined) updateData.surface_color = form.surface_color;
       if (form.text_color !== undefined) updateData.text_color = form.text_color;
       if (form.title_color !== undefined) updateData.title_color = form.title_color;
+      if (form.badge_style !== undefined) updateData.badge_style = form.badge_style || 'default';
       if (form.is_sequence_scheduled !== undefined) updateData.is_sequence_scheduled = form.is_sequence_scheduled;
       if (form.is_individual_scheduled !== undefined) updateData.is_individual_scheduled = form.is_individual_scheduled;
       if (form.sequence_start_time !== undefined) updateData.sequence_start_time = form.sequence_start_time;

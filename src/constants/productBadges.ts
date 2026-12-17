@@ -1,6 +1,42 @@
 export type ProductBadgeId = 'on_sale' | 'discount' | 'new' | 'low_stock';
 export type ActiveProductBadgeId = ProductBadgeId | 'price_drop';
 
+export type ProductBadgeStyle =
+  | 'default'
+  | 'classic_corner'
+  | 'diagonal_ribbon'
+  | 'circular_seal'
+  | 'top_banner'
+  | 'inline_price'
+  | 'bookmark_tag';
+
+export interface ProductBadgeStyleOption {
+  id: ProductBadgeStyle;
+  name: string;
+  subtitle: string;
+}
+
+export const PRODUCT_BADGE_STYLES: readonly ProductBadgeStyleOption[] = [
+  { id: 'default', name: 'Clásico Matum', subtitle: 'Triángulo y pliegue 3D' },
+  { id: 'classic_corner', name: 'Esquina Clásica', subtitle: 'Píldora flotante' },
+  { id: 'diagonal_ribbon', name: 'Cinta Diagonal', subtitle: 'Banda en esquina' },
+  { id: 'circular_seal', name: 'Sello Circular', subtitle: 'Sticker flotante' },
+  { id: 'top_banner', name: 'Franja Superior', subtitle: 'Barra promocional' },
+  { id: 'inline_price', name: 'Integrada al Precio', subtitle: 'Imagen limpia' },
+  { id: 'bookmark_tag', name: 'Etiqueta Colgante', subtitle: 'Marcador vertical' },
+] as const;
+
+const VALID_BADGE_STYLES = new Set<ProductBadgeStyle>(PRODUCT_BADGE_STYLES.map((s) => s.id));
+
+/**
+ * Normaliza un estilo de etiqueta de tienda al valor soportado o 'default'.
+ */
+export function normalizeBadgeStyle(raw?: string | null): ProductBadgeStyle {
+  if (typeof raw !== 'string') return 'default';
+  const cleaned = raw.trim().toLowerCase() as ProductBadgeStyle;
+  return VALID_BADGE_STYLES.has(cleaned) ? cleaned : 'default';
+}
+
 export interface ProductBadgeDefinition {
   id: ProductBadgeId;
   label: string;

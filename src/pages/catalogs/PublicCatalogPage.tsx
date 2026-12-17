@@ -100,7 +100,7 @@ export interface PublicCatalogPageProps {
 }
 
 const CATALOG_SELECT =
-  'id, slug, name, slogan, description, user_id, is_active, is_public, inactive_reason, reopen_at, logo_url, cover_url, primary_color, background_color, surface_color, text_color, title_color, follow_code, footer_address, footer_phone, footer_email, footer_schedule, footer_instagram, footer_facebook, min_order_amount, min_order_currency, enable_crypto_payments, bep20_wallet_address, usd_to_cup_rate, cup_to_usd_rate, display_currency, share_template, enable_affiliates, commission_type, commission_value, min_payout_amount, catalog_type, is_blocked, blocked_reason';
+  'id, slug, name, slogan, description, user_id, is_active, is_public, inactive_reason, reopen_at, logo_url, cover_url, primary_color, background_color, surface_color, text_color, title_color, badge_style, follow_code, footer_address, footer_phone, footer_email, footer_schedule, footer_instagram, footer_facebook, min_order_amount, min_order_currency, enable_crypto_payments, bep20_wallet_address, usd_to_cup_rate, cup_to_usd_rate, display_currency, share_template, enable_affiliates, commission_type, commission_value, min_payout_amount, catalog_type, is_blocked, blocked_reason';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -136,6 +136,10 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
   );
   const [categories, setCategories] = useState<StoreCategory[]>(
     () => returnSession?.categories ?? []
+  );
+  const categoryNameMap = useMemo(
+    () => new Map(categories.map(c => [c.id, c.name])),
+    [categories]
   );
   const [vendorPhone, setVendorPhone] = useState<string>(() =>
     resolveStoreWhatsAppPhone(returnSession?.catalog, returnSession?.vendorPhone)
@@ -1840,6 +1844,8 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
                               product={product}
                               quantity={getProductQuantity(product.id)}
                               price={getPriceParts(product, pricingCtx)}
+                              categoryName={product.category_id ? categoryNameMap.get(product.category_id) : undefined}
+                              badgeStyle={catalog?.badge_style}
                               showCommission={canSeeCommissions}
                               priority={groupIdx === 0 && idx < 4}
                               isMarketplace={isMarketplace}
@@ -1904,6 +1910,8 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
                       product={product}
                       quantity={getProductQuantity(product.id)}
                       price={getPriceParts(product, pricingCtx)}
+                      categoryName={product.category_id ? categoryNameMap.get(product.category_id) : undefined}
+                      badgeStyle={catalog?.badge_style}
                       showCommission={canSeeCommissions}
                       priority={idx < 4}
                       isMarketplace={isMarketplace}

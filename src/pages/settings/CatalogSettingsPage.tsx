@@ -32,6 +32,7 @@ import { useHistory } from '../../hooks/useHistory';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { useCollaboration } from '../../hooks/useCollaboration';
 import { ThemePresetGrid, ThemePreviewCard } from '../../components/store/ThemePreviewCard';
+import { BadgeStyleSelector } from '../../components/store/BadgeStyleSelector';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { toast } from 'react-hot-toast';
@@ -351,6 +352,7 @@ export const CatalogSettingsPage = () => {
     surface_color: '#131122',
     text_color: '#f8f7ff',
     title_color: '#f8f7ff',
+    badge_style: 'default',
     footer_address: '',
     footer_phone: '',
     footer_email: '',
@@ -547,6 +549,7 @@ export const CatalogSettingsPage = () => {
           surface_color: data.surface_color || '#131122',
           text_color: data.text_color || '#f8f7ff',
           title_color: data.title_color || '#f8f7ff',
+          badge_style: data.badge_style || 'default',
           footer_address: data.footer_address || '',
           footer_phone: data.footer_phone || '',
           footer_email: data.footer_email || '',
@@ -1529,10 +1532,16 @@ export const CatalogSettingsPage = () => {
                 </div>
               </div>
 
+              <BadgeStyleSelector
+                value={storeForm.badge_style}
+                onChange={(badge_style) => setStoreForm(prev => ({ ...prev, badge_style }))}
+              />
+
               <ThemePreviewCard
                 storeName={storeForm.nombre}
                 slogan={storeForm.descripcion}
                 theme={storeForm}
+                badgeStyle={storeForm.badge_style}
                 onFixField={(field, color) => setStoreForm(prev => ({ ...prev, [field]: color }))}
               />
             </div>

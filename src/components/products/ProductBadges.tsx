@@ -1,9 +1,14 @@
 import React from 'react';
-import { getProductBadgeDefs, type ProductBadgeTimingContext } from '../../constants/productBadges';
+import {
+  getProductBadgeDefs,
+  normalizeBadgeStyle,
+  type ProductBadgeTimingContext,
+} from '../../constants/productBadges';
 
 interface ProductBadgesOverlayProps {
   badges?: string[] | null;
   badgeContext?: ProductBadgeTimingContext | null;
+  badgeStyle?: string | null;
   isFeatured?: boolean;
   size?: 'xs' | 'sm' | 'md';
   compact?: boolean;
@@ -24,10 +29,10 @@ const TRIANGLE_SIZE_CLASSES: Record<'xs' | 'sm' | 'md', { box: string; pad: stri
     symbol: 'text-[9px]',
   },
   sm: {
-    box: 'w-14 h-14 sm:w-16 sm:h-16',
-    pad: 'pt-1.5 pr-1.5 sm:pt-2 sm:pr-2',
-    number: 'text-lg sm:text-xl',
-    symbol: 'text-[10px] sm:text-xs',
+    box: 'w-16 h-16 sm:w-20 sm:h-20',
+    pad: 'pt-2 pr-2 sm:pt-2.5 sm:pr-2.5',
+    number: 'text-xl sm:text-2xl',
+    symbol: 'text-xs sm:text-sm',
   },
   md: {
     box: 'w-20 h-20 sm:w-24 sm:h-24',
@@ -52,6 +57,7 @@ const COMPACT_TRIANGLE_CLASSES = {
 export const ProductBadgesOverlay: React.FC<ProductBadgesOverlayProps> = ({
   badges,
   badgeContext,
+  badgeStyle,
   size = 'sm',
   compact = false,
   className = '',
@@ -60,8 +66,180 @@ export const ProductBadgesOverlay: React.FC<ProductBadgesOverlayProps> = ({
   if (defs.length === 0) return null;
 
   const badge = defs[0];
+  const style = compact ? 'default' : normalizeBadgeStyle(badgeStyle);
+  const isPriceDrop = badge.id === 'price_drop' && badge.percent !== undefined;
+  const shortText = isPriceDrop ? `-${badge.percent}%` : badge.label;
 
-  if (badge.id === 'price_drop' && badge.percent !== undefined) {
+  // Estilo 5: Integrada al Precio (imagen completamente limpia)
+  if (style === 'inline_price') {
+    return null;
+  }
+
+  // Estilo 1: Esquina Clásica (píldora flotante arriba a la izquierda)
+  if (style === 'classic_corner') {
+    const padSize =
+      size === 'md'
+        ? 'px-3.5 py-1 text-sm'
+        : size === 'xs'
+          ? 'px-2 py-0.5 text-[10px]'
+          : 'px-3 py-1 text-xs sm:text-sm';
+
+    return (
+      <div
+        data-testid="product-badges-overlay"
+        className={`absolute top-2.5 left-2.5 z-20 pointer-events-none ${className}`.trim()}
+      >
+        <span
+          title={badge.label}
+          data-badge-id={badge.id}
+          data-badge-style={style}
+          className={`inline-flex items-center rounded-full font-extrabold tracking-wide shadow-md select-none border ${padSize} ${badge.badgeClass}`}
+        >
+          {shortText}
+        </span>
+      </div>
+    );
+  }
+
+  // Estilo 2: Cinta Diagonal (banda 45° en esquina superior derecha)
+  if (style === 'diagonal_ribbon') {
+    const ribbonSize =
+      size === 'md'
+        ? 'top-5 -right-10 w-40 py-1.5 text-sm'
+        : size === 'xs'
+          ? 'top-3 -right-8 w-28 py-0.5 text-[9px]'
+          : 'top-4 -right-10 w-36 py-1.5 text-xs sm:text-sm';
+
+    return (
+      <div
+        data-testid="product-badges-overlay"
+        className={`absolute inset-0 overflow-hidden rounded-t-2xl z-20 pointer-events-none ${className}`.trim()}
+      >
+        <span
+          title={badge.label}
+          data-badge-id={badge.id}
+          data-badge-style={style}
+          className={`absolute text-center font-extrabold tracking-wider uppercase rotate-45 shadow-md select-none ${ribbonSize} ${badge.badgeClass}`}
+        >
+          {isPriceDrop ? `-${badge.percent}%` : badge.label}
+        </span>
+      </div>
+    );
+  }
+
+  // Estilo 3: Sello Circular (sticker flotante arriba a la derecha con borde)
+  if (style === 'circular_seal') {
+    const sealSize =
+      size === 'md'
+        ? 'w-20 h-20 -top-3 -right-3'
+        : size === 'xs'
+          ? 'w-11 h-11 -top-1.5 -right-1.5'
+          : 'w-14 h-14 sm:w-16 sm:h-16 -top-2.5 -right-2.5';
+    const sealBorder = size === 'md' ? 'border-4' : size === 'xs' ? 'border-2' : 'border-[3px]';
+
+    return (
+      <div
+        data-testid="product-badges-overlay"
+        className={`absolute z-20 pointer-events-none ${sealSize} ${className}`.trim()}
+      >
+        <span
+          title={badge.label}
+          data-badge-id={badge.id}
+          data-badge-style={style}
+          className={`w-full h-full rounded-full shadow-lg flex flex-col items-center justify-center leading-none transform rotate-12 group-hover:rotate-0 transition-transform duration-300 select-none ${badge.badgeClass} ${sealBorder} border-white dark:border-slate-900`}
+        >
+          {isPriceDrop ? (
+            <>
+              <span
+                className={
+                  size === 'md'
+                    ? 'text-lg font-extrabold'
+                    : size === 'xs'
+                      ? 'text-[11px] font-extrabold'
+                      : 'text-sm sm:text-base font-extrabold'
+                }
+              >
+                {badge.percent}%
+              </span>
+              <span className="text-[9px] sm:text-[10px] font-bold tracking-wider uppercase">OFF</span>
+            </>
+          ) : (
+            <span className="text-[8px] sm:text-[9px] font-extrabold uppercase text-center px-1 leading-tight">
+              {badge.label}
+            </span>
+          )}
+        </span>
+      </div>
+    );
+  }
+
+  // Estilo 4: Franja Superior (barra promocional pegada al borde superior)
+  if (style === 'top_banner') {
+    const bannerPad =
+      size === 'md'
+        ? 'py-2 px-4 text-xs'
+        : size === 'xs'
+          ? 'py-1 px-2 text-[9px]'
+          : 'py-1.5 px-3 text-[11px] sm:text-xs';
+
+    return (
+      <div
+        data-testid="product-badges-overlay"
+        className={`absolute top-0 inset-x-0 z-20 pointer-events-none overflow-hidden rounded-t-2xl ${className}`.trim()}
+      >
+        <div
+          title={badge.label}
+          data-badge-id={badge.id}
+          data-badge-style={style}
+          className={`w-full text-center font-extrabold tracking-wider uppercase flex items-center justify-center gap-1 shadow-sm select-none ${bannerPad} ${badge.badgeClass}`}
+        >
+          <span>{isPriceDrop ? `OFERTA · -${badge.percent}%` : badge.label}</span>
+        </div>
+      </div>
+    );
+  }
+
+  // Estilo 6: Etiqueta Colgante / Bookmark (pegada al borde superior izquierdo)
+  if (style === 'bookmark_tag') {
+    const tagBox =
+      size === 'md'
+        ? 'left-5 w-14'
+        : size === 'xs'
+          ? 'left-2 w-9'
+          : 'left-3 w-12 sm:w-13';
+    const tagPad = size === 'xs' ? 'pb-2 pt-1' : 'pb-3.5 pt-2';
+
+    return (
+      <div
+        data-testid="product-badges-overlay"
+        className={`absolute top-0 ${tagBox} z-20 pointer-events-none drop-shadow-md ${className}`.trim()}
+      >
+        <div
+          title={badge.label}
+          data-badge-id={badge.id}
+          data-badge-style={style}
+          style={{ clipPath: 'polygon(0 0, 100% 0, 100% 100%, 50% 82%, 0 100%)' }}
+          className={`w-full flex flex-col items-center justify-center text-center px-1 ${tagPad} select-none ${badge.badgeClass}`}
+        >
+          {isPriceDrop ? (
+            <>
+              <span className="text-[9px] sm:text-[10px] font-semibold uppercase opacity-90 leading-none">OFF</span>
+              <span className={size === 'xs' ? 'text-[10px] font-extrabold leading-tight' : 'text-xs sm:text-sm font-extrabold leading-tight'}>
+                -{badge.percent}%
+              </span>
+            </>
+          ) : (
+            <span className="text-[8px] sm:text-[9px] font-extrabold uppercase leading-tight tracking-tight">
+              {badge.label}
+            </span>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // Estilo por defecto ('default'): Triángulo en rebajas + cinta con pliegue 3D
+  if (isPriceDrop) {
     const triangleSize = compact ? COMPACT_TRIANGLE_CLASSES : TRIANGLE_SIZE_CLASSES[size];
 
     return (
@@ -91,7 +269,7 @@ export const ProductBadgesOverlay: React.FC<ProductBadgesOverlayProps> = ({
   }
 
   const hasCustomPosition = /\b(top-|-top-|right-|-right-|inset-)/.test(className);
-  const defaultPosition = compact ? '-top-1 right-1' : '-top-1.5 right-2';
+  const defaultPosition = compact ? '-top-1 right-1' : 'top-0 right-2';
 
   return (
     <div
@@ -129,6 +307,7 @@ interface ProductBadgesInlineProps {
   badges?: string[] | null;
   badgeContext?: ProductBadgeTimingContext | null;
   isFeatured?: boolean;
+  short?: boolean;
   className?: string;
 }
 
@@ -138,12 +317,17 @@ interface ProductBadgesInlineProps {
 export const ProductBadgesInline: React.FC<ProductBadgesInlineProps> = ({
   badges,
   badgeContext,
+  short = false,
   className = '',
 }) => {
   const defs = getProductBadgeDefs(badges, badgeContext);
   if (defs.length === 0) return null;
 
   const badge = defs[0];
+  const displayLabel =
+    short && badge.id === 'price_drop' && badge.percent !== undefined
+      ? `-${badge.percent}%`
+      : badge.label;
 
   return (
     <div
@@ -154,13 +338,15 @@ export const ProductBadgesInline: React.FC<ProductBadgesInlineProps> = ({
         key={badge.id}
         title={badge.description}
         data-badge-id={badge.id}
-        className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[9px] font-bold uppercase tracking-wider select-none ${badge.inlineClass}`}
+        className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[9px] sm:text-[10px] font-bold uppercase tracking-wider select-none ${badge.inlineClass}`}
       >
-        <span
-          aria-hidden="true"
-          className={`w-1.5 h-1.5 rounded-full shrink-0 ${badge.dotClass}`}
-        />
-        <span>{badge.label}</span>
+        {!short && (
+          <span
+            aria-hidden="true"
+            className={`w-1.5 h-1.5 rounded-full shrink-0 ${badge.dotClass}`}
+          />
+        )}
+        <span>{displayLabel}</span>
       </span>
     </div>
   );

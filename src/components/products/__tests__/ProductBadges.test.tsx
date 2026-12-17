@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ProductBadgesOverlay, ProductBadgesInline } from '../ProductBadges';
+import { BadgeStyleSelector } from '../../store/BadgeStyleSelector';
 import { getEffectiveProductBadges, isNewBadgeExpired } from '../../../constants/productBadges';
 import { ProductCard as StoreProductCard } from '../../store/ProductCard';
 import { ProductFormModal } from '../ProductFormModal';
@@ -92,7 +93,7 @@ describe('ProductBadges components', () => {
   it('muestra como máximo una etiqueta sobresaliendo desde arriba con pliegue trasero y sin emojis', () => {
     render(<ProductBadgesOverlay badges={['on_sale', 'new', 'low_stock']} />);
     const overlay = screen.getByTestId('product-badges-overlay');
-    expect(overlay).toHaveClass('-top-1.5', 'right-2', 'pointer-events-none');
+    expect(overlay).toHaveClass('top-0', 'right-2', 'pointer-events-none');
 
     const items = overlay.querySelectorAll('[data-badge-id]');
     expect(items).toHaveLength(1);
@@ -129,11 +130,11 @@ describe('ProductBadges components', () => {
     );
 
     const overlay = screen.getByTestId('product-badges-overlay');
-    expect(overlay).toHaveClass('-top-1.5', 'right-2');
+    expect(overlay).toHaveClass('top-0', 'right-2');
     expect(within(overlay).getByText('DESCUENTO')).toBeInTheDocument();
 
     const shareButton = screen.getByRole('button', { name: /Compartir Camisa de Lino/i });
-    expect(shareButton).toHaveClass('bottom-1.5', 'right-1.5');
+    expect(shareButton).toHaveClass('bottom-2', 'right-2');
   });
 
   it('permite seleccionar una única etiqueta por producto, ver vista previa y guardar sin modificar otros datos', async () => {
@@ -321,5 +322,66 @@ describe('ProductBadges components', () => {
     await user.type(priceInput, '80');
 
     expect(within(previewCard).getByText('REBAJA DEL 20%')).toBeInTheDocument();
+  });
+
+  it('renderiza los distintos estilos configurables de etiqueta en ProductBadgesOverlay y StoreProductCard', async () => {
+    const user = userEvent.setup();
+    const dropCtx = {
+      price_drop_percent: 45,
+      price_drop_expires_at: '2099-12-31T23:59:59.000Z',
+    };
+
+    const { rerender } = render(
+      <ProductBadgesOverlay badgeContext={dropCtx} badgeStyle="classic_corner" />
+    );
+    expect(screen.getByTestId('product-badges-overlay').querySelector('[data-badge-style="classic_corner"]')).toBeInTheDocument();
+    expect(screen.getByText('-45%')).toBeInTheDocument();
+
+    rerender(<ProductBadgesOverlay badgeContext={dropCtx} badgeStyle="diagonal_ribbon" />);
+    expect(screen.getByTestId('product-badges-overlay').querySelector('[data-badge-style="diagonal_ribbon"]')).toBeInTheDocument();
+
+    rerender(<ProductBadgesOverlay badgeContext={dropCtx} badgeStyle="circular_seal" />);
+    expect(screen.getByTestId('product-badges-overlay').querySelector('[data-badge-style="circular_seal"]')).toBeInTheDocument();
+    expect(screen.getByText('45%')).toBeInTheDocument();
+    expect(screen.getByText('OFF')).toBeInTheDocument();
+
+    rerender(<ProductBadgesOverlay badgeContext={dropCtx} badgeStyle="top_banner" />);
+    expect(screen.getByTestId('product-badges-overlay').querySelector('[data-badge-style="top_banner"]')).toBeInTheDocument();
+    expect(screen.getByText('OFERTA · -45%')).toBeInTheDocument();
+
+    rerender(<ProductBadgesOverlay badgeContext={dropCtx} badgeStyle="bookmark_tag" />);
+    expect(screen.getByTestId('product-badges-overlay').querySelector('[data-badge-style="bookmark_tag"]')).toBeInTheDocument();
+
+    rerender(
+      <StoreProductCard
+        product={{
+          ...basePublicProduct,
+          price: 110,
+          currency: 'USD',
+          description: 'Cancelación activa de ruido',
+          ...dropCtx,
+        }}
+        quantity={0}
+        price={{ main: '110 USD' }}
+        categoryName="Audio"
+        badgeStyle="inline_price"
+        onOpen={vi.fn()}
+        onAdd={vi.fn()}
+        onRemove={vi.fn()}
+        onShare={vi.fn()}
+      />
+    );
+    expect(screen.queryByTestId('product-badges-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('product-badges-inline')).toHaveTextContent('-45%');
+    expect(screen.getByText('Audio')).toBeInTheDocument();
+    expect(screen.getByText('Cancelación activa de ruido')).toBeInTheDocument();
+    expect(screen.getByText('200 USD')).toBeInTheDocument();
+    expect(screen.getByText('Ahorras 90 USD (45%)')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Agregar Camisa de Lino al pedido/i })).toHaveTextContent('Agregar al carrito');
+
+    const onChange = vi.fn();
+    render(<BadgeStyleSelector value="default" onChange={onChange} />);
+    await user.click(screen.getByRole('button', { name: /Sello Circular/i }));
+    expect(onChange).toHaveBeenCalledWith('circular_seal');
   });
 });

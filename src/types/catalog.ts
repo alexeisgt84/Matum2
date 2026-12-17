@@ -34,6 +34,7 @@ export interface Catalog {
   surface_color: string | null;
   text_color: string | null;
   title_color?: string | null;
+  badge_style?: string | null;
   nemu_store_id: string | null;
   sequence_start_time: string | null;
   sequence_schedules?: SequenceSchedule[] | null;
@@ -91,6 +92,7 @@ export interface CatalogForm {
   surface_color?: string | null;
   text_color?: string | null;
   title_color?: string | null;
+  badge_style?: string | null;
   is_sequence_scheduled: boolean;
   is_individual_scheduled: boolean;
   nemu_store_id?: string | null;

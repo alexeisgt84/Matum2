@@ -160,3 +160,76 @@ export const getUnifiedTotal = (
     return total + subtotal;
   }, 0);
 };
+
+export interface PriceDropSavings {
+  originalMain: string;
+  savedMain: string;
+  percent: number;
+}
+
+const parseFormattedAmount = (text: string): { amount: number; currency: string } | null => {
+  const trimmed = text.trim();
+  const lastSpace = trimmed.lastIndexOf(' ');
+  if (lastSpace <= 0) return null;
+
+  const numPart = trimmed.slice(0, lastSpace).trim();
+  const currency = trimmed.slice(lastSpace + 1).trim();
+  if (!currency) return null;
+
+  // Normaliza separadores comunes de miles/decimales
+  const hasComma = numPart.includes(',');
+  const hasDot = numPart.includes('.');
+  let normalized = numPart.replace(/\s+/g, '');
+  if (hasComma && hasDot) {
+    normalized =
+      normalized.lastIndexOf(',') > normalized.lastIndexOf('.')
+        ? normalized.replace(/\./g, '').replace(',', '.')
+        : normalized.replace(/,/g, '');
+  } else if (hasComma) {
+    const parts = normalized.split(',');
+    normalized = parts[parts.length - 1]?.length === 3 ? normalized.replace(/,/g, '') : normalized.replace(',', '.');
+  }
+
+  const amount = Number(normalized);
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+  return { amount, currency };
+};
+
+/**
+ * Calcula el precio anterior tachado y el ahorro visible a partir del precio actual
+ * mostrado y el porcentaje de rebaja vigente.
+ */
+export const getPriceDropSavings = (
+  parts: PriceParts | null,
+  product: Pick<PriceableProduct, 'price' | 'currency'>,
+  dropPercent: number | null | undefined
+): PriceDropSavings | null => {
+  if (!parts || dropPercent === null || dropPercent === undefined) return null;
+
+  const pct = Math.round(Number(dropPercent));
+  if (!Number.isFinite(pct) || pct < 1 || pct >= 100) return null;
+
+  const parsed = parseFormattedAmount(parts.main);
+  if (!parsed) return null;
+
+  const baseCurrency = (product.currency || 'USD').trim().toUpperCase();
+  const currentAmount =
+    parsed.currency.toUpperCase() === baseCurrency &&
+    product.price !== null &&
+    product.price !== undefined &&
+    Number(product.price) > 0
+      ? Number(product.price)
+      : parsed.amount;
+
+  const originalRaw = currentAmount / (1 - pct / 100);
+  const originalAmount = Math.round(originalRaw * 100) / 100;
+  const savedAmount = Math.max(0, Math.round((originalAmount - currentAmount) * 100) / 100);
+
+  if (savedAmount <= 0) return null;
+
+  return {
+    originalMain: `${formatAmount(originalAmount)} ${parsed.currency}`,
+    savedMain: `${formatAmount(savedAmount)} ${parsed.currency}`,
+    percent: pct,
+  };
+};
