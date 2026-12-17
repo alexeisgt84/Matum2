@@ -301,6 +301,119 @@ IMPORTANTE: Responde ÚNICAMENTE con un bloque JSON válido, sin explicaciones n
       });
     }
 
+const GEMINI_SEARCH_TIMEOUT_MS = 22_000;
+const GEMINI_FALLBACK_TIMEOUT_MS = 25_000;
+
+interface GeminiAttemptError {
+  model: string;
+  mode: 'search' | 'fallback';
+  status: number;
+  reason: string;
+}
+
+async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function extractGeminiHttpError(resp: Response): Promise<string> {
+  try {
+    const text = await resp.text();
+    if (!text) return `HTTP ${resp.status}`;
+    try {
+      const parsed = JSON.parse(text);
+      const msg = parsed?.error?.message || parsed?.message;
+      if (msg) return String(msg).slice(0, 220);
+    } catch {
+      // No es JSON, usar texto plano recortado
+    }
+    return text.slice(0, 220);
+  } catch {
+    return `HTTP ${resp.status}`;
+  }
+}
+
+function buildDiagnosticFailure(attempts: GeminiAttemptError[]): {
+  status: number;
+  error: string;
+  title: string;
+  message: string;
+  details: string;
+} {
+  const details = attempts
+    .map((a) => `• ${a.model} (${a.mode === 'search' ? 'con búsqueda' : 'sin búsqueda'}): ${a.status === 408 ? 'Tiempo de espera agotado' : `HTTP ${a.status}`} — ${a.reason}`)
+    .join('\n');
+
+  const statuses = new Set(attempts.map((a) => a.status));
+  const last = attempts[attempts.length - 1];
+
+  if (statuses.has(401) || statuses.has(403)) {
+    return {
+      status: 403,
+      error: 'GEMINI_AUTH_ERROR',
+      title: 'API Key de Gemini sin permisos o inválida',
+      message: 'Google rechazó tu API Key de Gemini (error 401/403). Verifica en tu perfil que la clave sea correcta, esté activa y tenga habilitada la API de Generative Language.',
+      details,
+    };
+  }
+
+  if (statuses.has(429) && !statuses.has(200)) {
+    const onlyQuotaOrOverload = attempts.every((a) => a.status === 429 || a.status === 503 || a.status === 408);
+    if (onlyQuotaOrOverload) {
+      return {
+        status: 429,
+        error: 'GEMINI_QUOTA_EXCEEDED',
+        title: 'Límite o cuota de Gemini agotada (429)',
+        message: 'La API de Gemini devolvió error 429 (demasiadas solicitudes o cuota gratuita agotada) y los intentos de respaldo también fallaron o excedieron el tiempo. Espera unos minutos, revisa tu cuota en Google AI Studio o cambia de modelo en tu perfil.',
+        details,
+      };
+    }
+  }
+
+  if (statuses.has(503) || statuses.has(500) || statuses.has(502)) {
+    return {
+      status: 503,
+      error: 'GEMINI_OVERLOADED',
+      title: 'Servicio de Gemini temporalmente saturado',
+      message: 'Los servidores de Google Gemini devolvieron un error de disponibilidad (503/500) al procesar la solicitud. Intenta de nuevo en unos momentos o selecciona otro modelo (por ejemplo gemini-2.5-flash) en tu perfil.',
+      details,
+    };
+  }
+
+  if (statuses.has(408)) {
+    return {
+      status: 504,
+      error: 'GEMINI_TIMEOUT',
+      title: 'La IA tardó demasiado en responder',
+      message: 'La conexión con Gemini superó el tiempo máximo de espera sin devolver una respuesta válida. Intenta nuevamente o prueba con un modelo más rápido en tu perfil.',
+      details,
+    };
+  }
+
+  if (statuses.has(404) || statuses.has(400)) {
+    return {
+      status: 400,
+      error: 'GEMINI_MODEL_ERROR',
+      title: 'Modelo o solicitud rechazada por Gemini',
+      message: `Gemini rechazó la solicitud (${last?.status || 400}): ${last?.reason || 'verifica el modelo seleccionado en tu perfil'}.`,
+      details,
+    };
+  }
+
+  return {
+    status: 502,
+    error: 'GENERATION_FAILED',
+    title: 'No se pudo completar el análisis con IA',
+    message: 'Gemini respondió, pero no devolvió un formato válido para completar la ficha del producto. Intenta nuevamente.',
+    details,
+  };
+}
+
     const modelsToTry = [
       geminiModel,
       DEFAULT_GEMINI_MODEL,
@@ -308,12 +421,13 @@ IMPORTANTE: Responde ÚNICAMENTE con un bloque JSON válido, sin explicaciones n
     ].filter((m, idx, arr) => Boolean(m) && arr.indexOf(m) === idx);
 
     let parsedResult: ParsedAIResponse | null = null;
+    const attemptErrors: GeminiAttemptError[] = [];
 
     for (const model of modelsToTry) {
       try {
         console.log(`Llamando a Gemini (${model}) con Google Search Grounding para usuario ${user.id}...`);
         const searchUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-        const searchResp = await fetch(searchUrl, {
+        const searchResp = await fetchWithTimeout(searchUrl, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -327,7 +441,7 @@ IMPORTANTE: Responde ÚNICAMENTE con un bloque JSON válido, sin explicaciones n
               temperature: 0.2
             }
           })
-        });
+        }, GEMINI_SEARCH_TIMEOUT_MS);
 
         if (searchResp.ok) {
           const searchData = await searchResp.json();
@@ -335,18 +449,26 @@ IMPORTANTE: Responde ÚNICAMENTE con un bloque JSON válido, sin explicaciones n
           if (rawText) {
             parsedResult = parseJsonFromText(rawText);
             if (parsedResult) break;
+            attemptErrors.push({ model, mode: 'search', status: 200, reason: 'La respuesta no contenía un JSON válido.' });
+          } else {
+            attemptErrors.push({ model, mode: 'search', status: 200, reason: 'Gemini devolvió una respuesta vacía.' });
           }
         } else {
-          console.warn(`[Search Grounding] Intento con ${model} devolvió ${searchResp.status}. Reintentando sin tools...`);
+          const errDetail = await extractGeminiHttpError(searchResp);
+          console.warn(`[Search Grounding] Intento con ${model} devolvió ${searchResp.status}: ${errDetail}. Reintentando sin tools...`);
+          attemptErrors.push({ model, mode: 'search', status: searchResp.status, reason: errDetail });
         }
       } catch (err: any) {
-        console.warn(`[Search Grounding] Error en ${model}:`, err?.message);
+        const isTimeout = err?.name === 'AbortError';
+        const reason = isTimeout ? `Timeout tras ${GEMINI_SEARCH_TIMEOUT_MS / 1000}s` : (err?.message || 'Error de red');
+        console.warn(`[Search Grounding] Error en ${model}:`, reason);
+        attemptErrors.push({ model, mode: 'search', status: isTimeout ? 408 : 500, reason });
       }
 
       try {
         console.log(`Llamando a Gemini (${model}) sin tools (fallback)...`);
         const fallbackUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-        const fallbackResp = await fetch(fallbackUrl, {
+        const fallbackResp = await fetchWithTimeout(fallbackUrl, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -359,7 +481,7 @@ IMPORTANTE: Responde ÚNICAMENTE con un bloque JSON válido, sin explicaciones n
               temperature: 0.2
             }
           })
-        });
+        }, GEMINI_FALLBACK_TIMEOUT_MS);
 
         if (fallbackResp.ok) {
           const fallbackData = await fallbackResp.json();
@@ -367,22 +489,33 @@ IMPORTANTE: Responde ÚNICAMENTE con un bloque JSON válido, sin explicaciones n
           if (rawText) {
             parsedResult = parseJsonFromText(rawText);
             if (parsedResult) break;
+            attemptErrors.push({ model, mode: 'fallback', status: 200, reason: 'La respuesta no contenía un JSON válido.' });
+          } else {
+            attemptErrors.push({ model, mode: 'fallback', status: 200, reason: 'Gemini devolvió una respuesta vacía.' });
           }
         } else {
-          console.warn(`[Fallback] Intento sin tools en ${model} devolvió ${fallbackResp.status}.`);
+          const errDetail = await extractGeminiHttpError(fallbackResp);
+          console.warn(`[Fallback] Intento sin tools en ${model} devolvió ${fallbackResp.status}: ${errDetail}.`);
+          attemptErrors.push({ model, mode: 'fallback', status: fallbackResp.status, reason: errDetail });
         }
       } catch (err: any) {
-        console.warn(`[Fallback] Error sin tools en ${model}:`, err?.message);
+        const isTimeout = err?.name === 'AbortError';
+        const reason = isTimeout ? `Timeout tras ${GEMINI_FALLBACK_TIMEOUT_MS / 1000}s` : (err?.message || 'Error de red');
+        console.warn(`[Fallback] Error sin tools en ${model}:`, reason);
+        attemptErrors.push({ model, mode: 'fallback', status: isTimeout ? 408 : 500, reason });
       }
     }
 
     if (!parsedResult) {
+      const failure = buildDiagnosticFailure(attemptErrors);
       return new Response(JSON.stringify({
-        error: 'GENERATION_FAILED',
-        message: 'No se pudo generar la información del producto con IA en este momento.'
+        error: failure.error,
+        title: failure.title,
+        message: failure.message,
+        details: failure.details,
       }), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        status: 502
+        status: failure.status
       });
     }
 

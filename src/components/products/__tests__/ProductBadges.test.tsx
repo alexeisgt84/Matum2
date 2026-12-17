@@ -234,7 +234,26 @@ describe('ProductBadges components', () => {
       />
     );
     const overlay = within(container).getByTestId('product-badges-overlay');
+    expect(overlay).toHaveClass('top-0', 'right-0');
+    const triangleBadge = overlay.querySelector('[data-badge-id="price_drop"]');
+    expect(triangleBadge).toHaveAttribute('data-badge-shape', 'triangle');
+    expect(triangleBadge).toHaveStyle({ clipPath: 'polygon(0 0, 100% 0, 100% 100%)' });
+    expect(within(overlay).getByText('25')).toBeInTheDocument();
     expect(within(overlay).getByText('REBAJA DEL 25%')).toBeInTheDocument();
+
+    // Incluso con compact o className personalizado de cinta superior, la rebaja va en triángulo arriba a la derecha
+    const compactRender = render(
+      <ProductBadgesOverlay
+        badges={[]}
+        badgeContext={{ price_drop_percent: 30, price_drop_expires_at: futureExpiry }}
+        compact
+        className="-top-1.5 left-4"
+      />
+    );
+    const compactOverlay = within(compactRender.container).getByTestId('product-badges-overlay');
+    expect(compactOverlay).toHaveClass('top-0', 'right-0');
+    expect(within(compactOverlay).getByText('30')).toBeInTheDocument();
+    compactRender.unmount();
 
     const inlineRender = render(
       <ProductBadgesInline

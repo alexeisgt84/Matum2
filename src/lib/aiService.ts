@@ -19,6 +19,20 @@ export const fileToBase64 = (file: File | Blob): Promise<string> => {
   });
 };
 
+export class AIAnalysisError extends Error {
+  code?: string;
+  title?: string;
+  details?: string;
+
+  constructor(message: string, options?: { code?: string; title?: string; details?: string }) {
+    super(message);
+    this.name = 'AIAnalysisError';
+    this.code = options?.code;
+    this.title = options?.title;
+    this.details = options?.details;
+  }
+}
+
 export interface AIAnalysisResult {
   title: string;
   description: string;
@@ -76,26 +90,50 @@ export const analyzeProductImage = async (
 
     if (error) {
       console.error("Error al invocar analyze-image-gemini:", error);
-      let errorMessage = 'Error al conectar con la Inteligencia Artificial.';
-      
+      let errorMessage = 'No se pudo completar la solicitud con la Inteligencia Artificial.';
+      let errorCode: string | undefined;
+      let errorTitle: string | undefined;
+      let errorDetails: string | undefined;
+
       if (error.context && typeof error.context.json === 'function') {
         try {
           const errorBody = await error.context.json();
-          const serverMessage = errorBody.message || '';
-          const serverError = errorBody.error || '';
-          errorMessage = serverError ? `[${serverError}] ${serverMessage}` : serverMessage || errorMessage;
-        } catch (e) {
-          // Si no se puede parsear JSON, usar el fallback
+          errorCode = errorBody?.error || undefined;
+          errorTitle = errorBody?.title || undefined;
+          errorDetails = errorBody?.details || undefined;
+          if (errorBody?.message) {
+            errorMessage = errorBody.message;
+          }
+        } catch {
+          const status = (error.context as { status?: number })?.status;
+          if (status === 504) {
+            errorTitle = 'Tiempo de espera agotado';
+            errorMessage = 'El servidor de IA tardó demasiado en responder (HTTP 504). Intenta de nuevo en unos momentos o prueba otro modelo en tu perfil.';
+          } else if (status) {
+            errorMessage = `El servidor de IA devolvió un error inesperado (HTTP ${status}).`;
+          }
         }
       } else if (error.message) {
-        errorMessage = error.message;
+        if (error.message.includes('Failed to send a request to the Edge Function')) {
+          errorTitle = 'Error de conexión con la Edge Function';
+          errorMessage = 'No se pudo conectar con el servicio de IA o la petición superó el tiempo de espera. Verifica tu conexión a internet e intenta nuevamente.';
+        } else {
+          errorMessage = error.message;
+        }
       }
-      
-      throw new Error(errorMessage);
+
+      throw new AIAnalysisError(errorMessage, {
+        code: errorCode,
+        title: errorTitle,
+        details: errorDetails,
+      });
     }
 
     if (!data || !data.title) {
-      throw new Error('La IA no devolvió el formato esperado.');
+      throw new AIAnalysisError('La IA respondió, pero no devolvió el formato esperado para completar el producto.', {
+        code: 'INVALID_RESPONSE',
+        title: 'Respuesta inválida de la IA',
+      });
     }
 
     return {

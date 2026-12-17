@@ -14,6 +14,7 @@ export interface ProductBadgeDefinition {
 
 export interface ActiveProductBadgeDefinition extends Omit<ProductBadgeDefinition, 'id'> {
   id: ActiveProductBadgeId;
+  percent?: number;
 }
 
 export const PRODUCT_BADGES: readonly ProductBadgeDefinition[] = [
@@ -131,6 +132,7 @@ export function getActivePriceDropPercent(
 export function buildPriceDropBadgeDef(percent: number): ActiveProductBadgeDefinition {
   return {
     id: 'price_drop',
+    percent,
     label: `REBAJA DEL ${percent}%`,
     description: 'Precio rebajado recientemente (se elimina automáticamente tras 48 horas).',
     badgeClass: 'bg-rose-600 text-white border-rose-700/40',

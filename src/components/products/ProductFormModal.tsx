@@ -10,7 +10,8 @@ import { CalculatorModal } from '../ui/CalculatorModal';
 import { ImageUpload } from '../ui/ImageUpload';
 import { toast } from 'react-hot-toast';
 import { useProfile } from '../../hooks/useProfile';
-import { analyzeProductImage } from '../../lib/aiService';
+import { analyzeProductImage, AIAnalysisError } from '../../lib/aiService';
+import { AlertDialog } from '../ui/AlertDialog';
 import { supabase } from '../../lib/supabase';
 import { CategoryIcon } from '../ui/CategoryIcon';
 import { ManageCategoriesModal } from './ManageCategoriesModal';
@@ -83,6 +84,11 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   const [localCategories, setLocalCategories] = useState<Category[]>(categories);
   const [isManageCategoriesOpen, setIsManageCategoriesOpen] = useState(false);
   const [isCategoryDropdownOpen, setIsCategoryDropdownOpen] = useState(false);
+  const [aiErrorAlert, setAiErrorAlert] = useState<{
+    title: string;
+    message: string;
+    details?: string;
+  } | null>(null);
   const [categorySearchQuery, setCategorySearchQuery] = useState('');
   const categoryDropdownRef = useRef<HTMLDivElement>(null);
   const categorySearchInputRef = useRef<HTMLInputElement>(null);
@@ -232,11 +238,13 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       toast.success('¡Ficha técnica y cuidados completados con IA! ✨', { id: toastId });
     } catch (err: any) {
       console.error("AI Analysis failed:", err);
-      if (err.message?.includes('NO_API_KEY')) {
-        toast.error('Configura tu API Key en tu perfil para usar la IA.', { id: toastId });
-      } else {
-        toast.error(err.message || 'No se pudo completar con la IA', { id: toastId });
-      }
+      toast.dismiss(toastId);
+      const isAIError = err instanceof AIAnalysisError;
+      setAiErrorAlert({
+        title: (isAIError && err.title) ? err.title : 'Error al completar con IA',
+        message: err?.message || 'No se pudo completar la ficha técnica con la Inteligencia Artificial.',
+        details: isAIError ? err.details : undefined,
+      });
     } finally {
       setIsAnalyzing(false);
     }
@@ -1393,6 +1401,14 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
           onCategoryCreated={handleCategoryCreatedFromModal}
         />
       )}
+
+      <AlertDialog
+        isOpen={Boolean(aiErrorAlert)}
+        onClose={() => setAiErrorAlert(null)}
+        title={aiErrorAlert?.title || 'Error al completar con IA'}
+        message={aiErrorAlert?.message || ''}
+        details={aiErrorAlert?.details}
+      />
     </>
   );
 };

@@ -9,8 +9,9 @@ import { Save, Clock, X, Sparkles, Crown, Plus, MessageSquare } from 'lucide-rea
 import { toast } from 'react-hot-toast';
 import { useProfile } from '../../hooks/useProfile';
 import { useEvolution } from '../../hooks/useEvolution';
-import { analyzeProductImage } from '../../lib/aiService';
+import { analyzeProductImage, AIAnalysisError } from '../../lib/aiService';
 import { ImageUpload } from '../ui/ImageUpload';
+import { AlertDialog } from '../ui/AlertDialog';
 
 
 interface MessageFormModalProps {
@@ -32,6 +33,11 @@ export const MessageFormModal: React.FC<MessageFormModalProps> = ({
   const { catalogId } = useParams<{ catalogId: string }>();
   const { instance } = useEvolution(catalogId);
   const hasInstance = instance?.status === 'connected';
+  const [aiErrorAlert, setAiErrorAlert] = useState<{
+    title: string;
+    message: string;
+    details?: string;
+  } | null>(null);
 
   const [form, setForm] = useState<MessageForm>({
     name: '',
@@ -101,11 +107,13 @@ export const MessageFormModal: React.FC<MessageFormModalProps> = ({
       toast.success('¡Mensaje redactado por la IA! ✨', { id: toastId });
     } catch (err: any) {
       console.error("AI Analysis failed:", err);
-      if (err.message?.includes('NO_API_KEY')) {
-        toast.error('Configura tu API Key en tu perfil para usar la IA.', { id: toastId });
-      } else {
-        toast.error('No se pudo redactar el mensaje con IA', { id: toastId });
-      }
+      toast.dismiss(toastId);
+      const isAIError = err instanceof AIAnalysisError;
+      setAiErrorAlert({
+        title: (isAIError && err.title) ? err.title : 'Error al completar con IA',
+        message: err?.message || 'No se pudo redactar el mensaje con la Inteligencia Artificial.',
+        details: isAIError ? err.details : undefined,
+      });
     } finally {
       setIsAnalyzing(false);
     }
@@ -211,6 +219,7 @@ export const MessageFormModal: React.FC<MessageFormModalProps> = ({
   };
 
   return (
+    <>
     <BottomSheet
       isOpen={isOpen}
       onClose={onClose}
@@ -541,5 +550,14 @@ export const MessageFormModal: React.FC<MessageFormModalProps> = ({
         )}
       </form>
     </BottomSheet>
+
+    <AlertDialog
+      isOpen={Boolean(aiErrorAlert)}
+      onClose={() => setAiErrorAlert(null)}
+      title={aiErrorAlert?.title || 'Error al completar con IA'}
+      message={aiErrorAlert?.message || ''}
+      details={aiErrorAlert?.details}
+    />
+    </>
   );
 };
