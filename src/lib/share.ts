@@ -17,7 +17,7 @@ const WATERMARK_LOGO_PATH = '/icon.png';
 const WATERMARK_BRAND_TEXT = 'Nazaar';
 const WATERMARK_DOMAIN_TEXT = 'nazaar.shop';
 const WATERMARK_FONT_FAMILY =
-  'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+  '"Poppins", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
 let cachedLogoPromise: Promise<HTMLImageElement> | null = null;
 
 function loadImageFromSrc(src: string): Promise<HTMLImageElement> {

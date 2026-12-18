@@ -1,4 +1,4 @@
-/* Las fuentes (Inter, Plus Jakarta Sans y Poppins) se cargan desde index.html con preconnect */
+/* La fuente Poppins se carga desde index.html con preconnect */
 
 @tailwind base;
 @tailwind components;
@@ -48,7 +48,7 @@
 
   body {
     @apply bg-[var(--background)] text-[var(--text-primary)] antialiased;
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    font-family: 'Poppins', system-ui, -apple-system, sans-serif;
     font-size: 12px;
     line-height: 1.4;
     margin: 0;

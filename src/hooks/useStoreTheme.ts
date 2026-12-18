@@ -270,7 +270,7 @@ export const useStoreTheme = (
     document.getElementById(styleId)?.remove();
     const styleEl = document.createElement('style');
     styleEl.id = styleId;
-    styleEl.textContent = `:root {\n${css}\nfont-family: 'Inter', system-ui, sans-serif !important;\n}`;
+    styleEl.textContent = `:root {\n${css}\nfont-family: 'Poppins', system-ui, -apple-system, sans-serif !important;\n}`;
     document.head.appendChild(styleEl);
 
     return () => {

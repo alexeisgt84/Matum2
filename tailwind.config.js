@@ -7,10 +7,10 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        poppins: ['Poppins', 'sans-serif'],
-        // Tipografía de las tiendas públicas: texto en Inter, títulos en Plus Jakarta Sans
-        store: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
-        display: ['"Plus Jakarta Sans"', 'Inter', 'system-ui', 'sans-serif'],
+        sans: ['Poppins', 'system-ui', '-apple-system', 'sans-serif'],
+        poppins: ['Poppins', 'system-ui', '-apple-system', 'sans-serif'],
+        store: ['Poppins', 'system-ui', '-apple-system', 'sans-serif'],
+        display: ['Poppins', 'system-ui', '-apple-system', 'sans-serif'],
       },
       borderRadius: {
         card: '10px',
