@@ -3,7 +3,7 @@ import type React from 'react';
 
 // Sistema de tema de las tiendas públicas:
 // - Calcula una sola vez los tokens CSS a partir de los colores del catálogo
-// - Incluye 6 temas predefinidos curados
+// - Incluye 12 temas predefinidos curados
 // - Incluye cálculo de contraste relativo según WCAG 2.2
 
 export interface ThemeSource {
@@ -98,6 +98,78 @@ export const STORE_THEME_PRESETS: StoreThemePreset[] = [
       surface_color: '#1e293b',
       title_color: '#f8fafc',
       text_color: '#e2e8f0',
+    },
+  },
+  {
+    id: 'ocean',
+    name: 'Océano',
+    subtitle: 'Fresco y costero',
+    colors: {
+      primary_color: '#0284c7',
+      background_color: '#f0f9ff',
+      surface_color: '#ffffff',
+      title_color: '#0c4a6e',
+      text_color: '#0f172a',
+    },
+  },
+  {
+    id: 'rose',
+    name: 'Rosé',
+    subtitle: 'Moda y belleza',
+    colors: {
+      primary_color: '#e11d48',
+      background_color: '#fff1f2',
+      surface_color: '#ffffff',
+      title_color: '#4c0519',
+      text_color: '#1f2937',
+    },
+  },
+  {
+    id: 'luxury',
+    name: 'Oro',
+    subtitle: 'Elegante y exclusivo',
+    colors: {
+      primary_color: '#d4af37',
+      background_color: '#121212',
+      surface_color: '#1c1b18',
+      title_color: '#faf5e4',
+      text_color: '#f3efe0',
+    },
+  },
+  {
+    id: 'forest',
+    name: 'Bosque',
+    subtitle: 'Orgánico y sobrio',
+    colors: {
+      primary_color: '#34d399',
+      background_color: '#071a14',
+      surface_color: '#0f2920',
+      title_color: '#ecfdf5',
+      text_color: '#d1fae5',
+    },
+  },
+  {
+    id: 'lavender',
+    name: 'Lavanda',
+    subtitle: 'Suave y creativo',
+    colors: {
+      primary_color: '#7c3aed',
+      background_color: '#f5f3ff',
+      surface_color: '#ffffff',
+      title_color: '#2e1065',
+      text_color: '#1e1b4b',
+    },
+  },
+  {
+    id: 'crimson',
+    name: 'Rubí',
+    subtitle: 'Audaz y nocturno',
+    colors: {
+      primary_color: '#fb7185',
+      background_color: '#140c10',
+      surface_color: '#21141a',
+      title_color: '#fff1f2',
+      text_color: '#ffe4e6',
     },
   },
 ];

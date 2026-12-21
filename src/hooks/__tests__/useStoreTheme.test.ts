@@ -1,6 +1,12 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { renderHook } from '@testing-library/react';
-import { computeStoreTheme, sanitizeHexColor, useStoreTheme } from '../useStoreTheme';
+import {
+  STORE_THEME_PRESETS,
+  checkThemeContrast,
+  computeStoreTheme,
+  sanitizeHexColor,
+  useStoreTheme,
+} from '../useStoreTheme';
 
 describe('useStoreTheme y sanitizeHexColor (Protección XSS/CSS injection)', () => {
   afterEach(() => {
@@ -48,5 +54,24 @@ describe('useStoreTheme y sanitizeHexColor (Protección XSS/CSS injection)', () 
     expect(styleEl?.textContent).not.toContain('onerror');
     expect(styleEl?.textContent).not.toContain('expression(');
     expect(styleEl?.textContent).toContain('--accent: #6c38ff !important;');
+  });
+
+  it('incluye al menos 12 temas predefinidos únicos y con contraste WCAG válido', () => {
+    expect(STORE_THEME_PRESETS.length).toBeGreaterThanOrEqual(12);
+
+    const ids = new Set(STORE_THEME_PRESETS.map(p => p.id));
+    expect(ids.size).toBe(STORE_THEME_PRESETS.length);
+
+    const combos = new Set(
+      STORE_THEME_PRESETS.map(
+        p =>
+          `${p.colors.primary_color}|${p.colors.background_color}|${p.colors.surface_color}`.toLowerCase()
+      )
+    );
+    expect(combos.size).toBe(STORE_THEME_PRESETS.length);
+
+    for (const preset of STORE_THEME_PRESETS) {
+      expect(checkThemeContrast(preset.colors)).toEqual([]);
+    }
   });
 });
