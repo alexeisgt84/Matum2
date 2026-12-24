@@ -320,14 +320,7 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
     };
   }, [slug]);
 
-  // Precargar el chunk lazy de la ficha de producto cuando la tienda ya está visible
-  useEffect(() => {
-    if (embedded || !catalog?.id) return;
-    const timer = setTimeout(() => {
-      void import('./PublicProductPage').catch(() => {});
-    }, 150);
-    return () => clearTimeout(timer);
-  }, [embedded, catalog?.id]);
+  // Evitar precargar PublicProductPage en el arranque inicial para no penalizar FCP/LCP/red en catálogos públicos
 
   // Mostrar cabecera compacta cuando el hero sale de pantalla
   useEffect(() => {

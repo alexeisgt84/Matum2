@@ -1,11 +1,14 @@
 import React, { Suspense, useEffect } from 'react';
 import { createBrowserRouter, Navigate, useLocation } from 'react-router-dom';
 import App from '../App';
-import { DashboardPage } from '../pages/dashboard/DashboardPage';
 import { useAuthStore } from '../store/authStore';
 import { ErrorPage } from '../pages/ErrorPage';
 import { LoadingScreen } from '../components/ui/AnimatedLogo';
 import { lazyWithRetry } from '../lib/lazyWithRetry';
+
+const DashboardPage = lazyWithRetry(() =>
+  import('../pages/dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage }))
+);
 
 const LoginPage = lazyWithRetry(() => import('../pages/auth/LoginPage').then((m) => ({ default: m.LoginPage })));
 const RegisterPage = lazyWithRetry(() => import('../pages/auth/RegisterPage').then((m) => ({ default: m.RegisterPage })));
@@ -115,7 +118,7 @@ export const router = createBrowserRouter([
       { path: 'forgot-password', element: <LazyRoute><ForgotPasswordPage /></LazyRoute> },
       {
         path: '',
-        element: <DashboardPage />,
+        element: <LazyRoute><DashboardPage /></LazyRoute>,
       },
       {
         path: 'catalogs',

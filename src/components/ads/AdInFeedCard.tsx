@@ -22,7 +22,7 @@ export const AdInFeedCard: React.FC<AdInFeedCardProps> = ({
   preview = false,
 }) => {
   const navigate = useNavigate();
-  const cardRef = useRef<HTMLElement | null>(null);
+  const cardRef = useRef<HTMLDivElement | null>(null);
   const [isVisible, setIsVisible] = useState(false);
 
   useEffect(() => {
@@ -69,7 +69,7 @@ export const AdInFeedCard: React.FC<AdInFeedCardProps> = ({
 
   if (variant === 'directory') {
     return (
-      <article
+      <div
         ref={cardRef}
         role="link"
         tabIndex={0}
@@ -126,12 +126,12 @@ export const AdInFeedCard: React.FC<AdInFeedCardProps> = ({
           <span className="hidden sm:inline">{ctaLabel}</span>
           <ArrowUpRight size={12} />
         </span>
-      </article>
+      </div>
     );
   }
 
   return (
-    <article
+    <div
       ref={cardRef}
       role="link"
       tabIndex={0}
@@ -198,6 +198,6 @@ export const AdInFeedCard: React.FC<AdInFeedCardProps> = ({
           <ArrowUpRight size={12} />
         </span>
       </div>
-    </article>
+    </div>
   );
 };

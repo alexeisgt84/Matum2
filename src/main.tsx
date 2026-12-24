@@ -15,9 +15,14 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   </React.StrictMode>,
 )
 
-// Register Capacitor PWA elements asynchronously after initial render
-setTimeout(() => {
-  import('@ionic/pwa-elements/loader')
-    .then(({ defineCustomElements }) => defineCustomElements(window))
-    .catch(() => {});
-}, 1000);
+// Register Capacitor PWA elements only on app routes (not public storefronts)
+const path = window.location.pathname
+const appPrefixes = ['/login', '/register', '/forgot-password', '/catalogs', '/followed-catalogs', '/profile', '/admin']
+const isAppRoute = path === '/' || appPrefixes.some((prefix) => path.startsWith(prefix))
+if (isAppRoute) {
+  setTimeout(() => {
+    import('@ionic/pwa-elements/loader')
+      .then(({ defineCustomElements }) => defineCustomElements(window))
+      .catch(() => {});
+  }, 1500);
+}

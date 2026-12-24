@@ -102,7 +102,7 @@ import { Skeleton } from '../../components/ui/Skeleton';
 import { CatalogStatusBar } from '../../components/catalogs/CatalogStatusBar';
 import { ScheduleSequenceModal } from '../../components/catalogs/ScheduleSequenceModal';
 import { QuickPromoteProductsModal } from '../../components/ads/QuickPromoteProductsModal';
-import { fetchPromotedProductIdsForCatalog } from '../../lib/ads';
+import { clearActiveAdsCache, fetchPromotedProductIdsForCatalog } from '../../lib/ads';
 import type { PromoteProductCandidate } from '../../types/ad';
 import type { SequenceSchedule } from '../../types/catalog';
 import {
@@ -1604,7 +1604,18 @@ export const CatalogDetailPage = () => {
         .in('id', selectedProductIds);
 
       if (error) throw error;
-      
+
+      if (isOutOfStock) {
+        clearActiveAdsCache();
+        setPromotedProductIds((prev) => {
+          const next = new Set(prev);
+          for (const id of selectedProductIds) {
+            next.delete(id);
+          }
+          return next;
+        });
+      }
+
       toast.success(`${selectedProductIds.length} productos actualizados`, { id: toastId });
       getProducts(true);
       clearSelection();
@@ -3116,6 +3127,12 @@ export const CatalogDetailPage = () => {
                         .eq('id', productToAgotado.id);
                       
                       if (error) throw error;
+                      clearActiveAdsCache();
+                      setPromotedProductIds((prev) => {
+                        const next = new Set(prev);
+                        next.delete(productToAgotado.id);
+                        return next;
+                      });
                       toast.success('Producto marcado como agotado');
                       getProducts();
                       setProductToAgotado(null);
@@ -3145,6 +3162,12 @@ export const CatalogDetailPage = () => {
                           .eq('id', productToAgotado.id);
                         
                         if (error) throw error;
+                        clearActiveAdsCache();
+                        setPromotedProductIds((prev) => {
+                          const next = new Set(prev);
+                          next.delete(productToAgotado.id);
+                          return next;
+                        });
                         
                         // 2. Enviar a grupos
                         await sendProductOutOfStock(productToAgotado);
@@ -3238,6 +3261,7 @@ export const CatalogDetailPage = () => {
                           .eq('id', productToAvailable.id);
                         
                         if (error) throw error;
+                        clearActiveAdsCache();
                         
                         // 2. Enviar a grupos
                         await sendProductAvailable(productToAvailable);

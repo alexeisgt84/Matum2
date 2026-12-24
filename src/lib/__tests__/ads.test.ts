@@ -220,6 +220,17 @@ describe('lib/ads - visibilidad, programación, destinos y métricas', () => {
       expect(storeVerticals.map((a) => a.id)).toEqual(['v2', 'v1']);
     });
 
+    it('excluye anuncios cuyo producto vinculado está agotado', () => {
+      const now = new Date('2026-12-02T12:00:00Z');
+      const list = [
+        createSampleAd({ id: 'available', show_in_store: true, product_is_out_of_stock: false }),
+        createSampleAd({ id: 'out', show_in_store: true, product_is_out_of_stock: true }),
+      ];
+
+      const visible = filterAdsForPlacement(list, 'store', 'banner', now);
+      expect(visible.map((a) => a.id)).toEqual(['available']);
+    });
+
     it('calcula el CTR porcentual correctamente', () => {
       expect(computeAdCtr(0, 0)).toBe(0);
       expect(computeAdCtr(200, 15)).toBe(7.5);
@@ -353,6 +364,29 @@ describe('lib/ads - visibilidad, programación, destinos y métricas', () => {
       } as any);
       const emptyIds = await fetchPromotedProductIdsForCatalog('cat-99');
       expect(emptyIds.size).toBe(0);
+    });
+
+    it('marca product_is_out_of_stock en normalizeAdRow según is_out_of_stock o stock_status', () => {
+      const outByFlag = normalizeAdRow({
+        ...createSampleAd({ destination_type: 'product', target_product_id: 'prod-1' }),
+        target_product: { price: 100, currency: 'USD', is_out_of_stock: true, stock_status: 'available' },
+      });
+      expect(outByFlag.product_is_out_of_stock).toBe(true);
+
+      const outByStatus = normalizeAdRow({
+        ...createSampleAd({ destination_type: 'product', target_product_id: 'prod-2' }),
+        target_product: [{ price: 200, currency: 'CUP', is_out_of_stock: false, stock_status: 'out_of_stock' }],
+      });
+      expect(outByStatus.product_is_out_of_stock).toBe(true);
+
+      const available = normalizeAdRow({
+        ...createSampleAd({ destination_type: 'product', target_product_id: 'prod-3' }),
+        target_product: { price: 300, currency: 'CUP', is_out_of_stock: false, stock_status: 'available' },
+      });
+      expect(available.product_is_out_of_stock).toBe(false);
+
+      const withoutProduct = normalizeAdRow(createSampleAd({ destination_type: 'whatsapp', target_product_id: null }));
+      expect(withoutProduct.product_is_out_of_stock).toBe(false);
     });
   });
 });

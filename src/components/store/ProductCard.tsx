@@ -74,7 +74,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   };
 
   return (
-    <article
+    <div
       role="link"
       tabIndex={0}
       onClick={handleCardActivate}
@@ -147,7 +147,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           )}
 
           {/* Acción rápida: Agregar a anuncios (solo Admin General fuera de modo selección) */}
-          {!adSelectionMode && onQuickAddToAds && (
+          {!adSelectionMode && !isOutOfStock && onQuickAddToAds && (
             <button
               type="button"
               onClick={e => {
@@ -339,7 +339,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           </div>
         </div>
       </div>
-    </article>
+    </div>
   );
 };
 

@@ -33,7 +33,7 @@ const AdVerticalCard: React.FC<AdVerticalCardProps> = ({
   className = '',
 }) => {
   const navigate = useNavigate();
-  const cardRef = useRef<HTMLElement | null>(null);
+  const cardRef = useRef<HTMLDivElement | null>(null);
   const [isVisible, setIsVisible] = useState(false);
 
   useEffect(() => {
@@ -81,7 +81,7 @@ const AdVerticalCard: React.FC<AdVerticalCardProps> = ({
   };
 
   return (
-    <article
+    <div
       ref={cardRef}
       role="link"
       tabIndex={0}
@@ -147,7 +147,7 @@ const AdVerticalCard: React.FC<AdVerticalCardProps> = ({
           <ArrowUpRight size={11} className="flex-shrink-0" />
         </span>
       </div>
-    </article>
+    </div>
   );
 };
 

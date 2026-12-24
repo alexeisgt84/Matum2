@@ -129,6 +129,8 @@ export const AdForm: React.FC<AdFormProps> = ({ ad, onSuccess, onCancel }) => {
           )
           .ilike('name', `%${term}%`)
           .eq('is_active', true)
+          .neq('is_out_of_stock', true)
+          .neq('stock_status', 'out_of_stock')
           .eq('catalogs.is_active', true)
           .eq('catalogs.is_public', true)
           .eq('catalogs.is_blocked', false)

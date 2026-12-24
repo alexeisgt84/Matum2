@@ -262,7 +262,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         >
           <Share2 size={12} />
         </button>
-        {onPromoteAd && (
+        {onPromoteAd && !product.is_out_of_stock && product.stock_status !== 'out_of_stock' && (
           <button
             type="button"
             onClick={() => onPromoteAd(product)}

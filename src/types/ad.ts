@@ -34,6 +34,7 @@ export interface Ad {
   updated_at: string;
   product_price?: number | null;
   product_currency?: string | null;
+  product_is_out_of_stock?: boolean;
 }
 
 export interface AdFormInput {

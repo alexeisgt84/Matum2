@@ -146,6 +146,7 @@ export const filterAdsForPlacement = (
   return ads
     .filter((ad) => {
       if (!isAdCurrentlyActive(ad, now)) return false;
+      if (ad.product_is_out_of_stock) return false;
       if (placement === 'store' && !ad.show_in_store) return false;
       if (placement === 'product' && !ad.show_in_product) return false;
       if (placement === 'directory' && !ad.show_in_directory) return false;
@@ -194,22 +195,27 @@ export const shouldTrackAdImpression = (adId: string, placement: AdPlacement): b
 };
 
 export const ADS_SELECT =
-  'id, title, subtitle, image_url, cta_label, badge_text, format, destination_type, whatsapp_phone, whatsapp_message, product_url, target_catalog_id, target_product_id, show_in_store, show_in_product, show_in_directory, priority, is_active, starts_at, ends_at, impressions_count, clicks_count, created_by, created_at, updated_at, target_product:products!target_product_id(price, currency)';
+  'id, title, subtitle, image_url, cta_label, badge_text, format, destination_type, whatsapp_phone, whatsapp_message, product_url, target_catalog_id, target_product_id, show_in_store, show_in_product, show_in_directory, priority, is_active, starts_at, ends_at, impressions_count, clicks_count, created_by, created_at, updated_at, target_product:products!target_product_id(price, currency, is_out_of_stock, stock_status)';
 
 const LEGACY_PRICE_PREFIX_RE = /^\s*\d[\d.,\s]*\s*(?:CUP|USD|MLC|EUR|USDT)\s*·\s*/i;
 
-/** Normaliza una fila de `ads` extrayendo el precio y moneda en vivo del producto vinculado. */
+/** Normaliza una fila de `ads` extrayendo el precio, moneda y disponibilidad en vivo del producto vinculado. */
 export const normalizeAdRow = (row: any): Ad => {
   const rawProduct = Array.isArray(row?.target_product)
     ? row.target_product[0]
     : row?.target_product;
   const { target_product: _ignored, ...rest } = row || {};
+  const productIsOutOfStock =
+    rawProduct !== undefined && rawProduct !== null
+      ? Boolean(rawProduct.is_out_of_stock) || rawProduct.stock_status === 'out_of_stock'
+      : Boolean(rest?.product_is_out_of_stock);
   return {
     ...(rest as Ad),
     product_price:
       rawProduct?.price !== undefined ? rawProduct.price : (rest?.product_price ?? null),
     product_currency:
       rawProduct?.currency !== undefined ? rawProduct.currency : (rest?.product_currency ?? null),
+    product_is_out_of_stock: productIsOutOfStock,
   };
 };
 
