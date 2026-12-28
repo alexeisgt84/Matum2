@@ -74,6 +74,9 @@ const PublicProductPage = lazyWithRetry(() =>
 const ShortLinkRedirectPage = lazyWithRetry(() =>
   import('../pages/catalogs/ShortLinkRedirectPage').then((m) => ({ default: m.ShortLinkRedirectPage }))
 );
+const ReturnPolicyPage = lazyWithRetry(() =>
+  import('../pages/legal/ReturnPolicyPage').then((m) => ({ default: m.ReturnPolicyPage }))
+);
 
 const LazyRoute = ({ children }: { children: React.ReactNode }) => (
   <Suspense fallback={<LoadingScreen />}>{children}</Suspense>
@@ -203,6 +206,10 @@ export const router = createBrowserRouter([
       {
         path: 'admin/ads',
         element: <AdminRoute><AdminAdsPage /></AdminRoute>,
+      },
+      {
+        path: 'politica-de-devoluciones',
+        element: <LazyRoute><ReturnPolicyPage /></LazyRoute>,
       },
       {
         path: 's/:code',

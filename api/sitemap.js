@@ -56,6 +56,11 @@ export default async function handler(req, res) {
       changefreq: 'daily',
       priority: '1.0',
     }),
+    buildUrlEntry({
+      loc: `${baseUrl}/politica-de-devoluciones`,
+      changefreq: 'monthly',
+      priority: '0.4',
+    }),
   ];
 
   if (supabaseUrl && anonKey) {

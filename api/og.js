@@ -125,11 +125,86 @@ export default async function handler(req, res) {
   const supabaseUrl = process.env.VITE_SUPABASE_URL;
   const anonKey = process.env.VITE_SUPABASE_ANON_KEY;
   const rawHome = String(req.query?.home || '').trim();
+  const rawPage = String(req.query?.page || '').trim();
   const rawSlug = req.query?.slug !== undefined ? String(req.query.slug).trim() : '';
   const rawProductId = req.query?.productId ? String(req.query.productId).trim() : null;
 
   const baseUrl = resolveSafeBaseUrl(req.headers || {});
   const defaultImage = `${baseUrl}/icon.png`;
+
+  // Modo página legal: Política de Devoluciones y Reembolsos (Google Merchant Center)
+  if (rawPage === 'return-policy') {
+    const policyTitle = 'Política de Devoluciones y Reembolsos · Nazaar';
+    const policyDescription =
+      'Conoce las condiciones, plazos y proceso de devoluciones, cambios y reembolsos para compras realizadas en las tiendas de Nazaar (nazaar.shop).';
+    const policyUrl = `${baseUrl}/politica-de-devoluciones`;
+    const bodyHtml = `
+    <nav aria-label="Ruta de navegación">
+      <a href="${escapeHtml(`${baseUrl}/`)}">Nazaar</a> /
+      <span>Política de Devoluciones y Reembolsos</span>
+    </nav>
+    <main>
+      <header>
+        <h1>Política de Devoluciones y Reembolsos</h1>
+        <p>Esta política aplica a las compras realizadas en las tiendas y catálogos públicos de Nazaar (nazaar.shop). Última actualización: diciembre de 2026.</p>
+      </header>
+      <section>
+        <h2>1. Plazo de devolución</h2>
+        <p>Tienes un plazo de 7 días naturales a partir de la recepción del producto para solicitar una devolución o cambio. Si la ficha del producto indica una garantía superior, prevalecerá el plazo de garantía especificado por la tienda.</p>
+      </section>
+      <section>
+        <h2>2. Condiciones para aceptar una devolución</h2>
+        <ul>
+          <li>El producto debe encontrarse sin uso, en su empaque original y con todos sus accesorios y etiquetas.</li>
+          <li>También se aceptan devoluciones cuando el producto llega con defecto de fábrica, dañado durante el transporte o distinto al artículo solicitado.</li>
+        </ul>
+      </section>
+      <section>
+        <h2>3. Productos no elegibles</h2>
+        <p>Por razones de seguridad e higiene, no aplican devoluciones por cambio de opinión en artículos perecederos, productos de higiene personal abiertos ni artículos hechos bajo pedido personalizado, salvo que presenten defecto de origen o error en la entrega.</p>
+      </section>
+      <section>
+        <h2>4. Cómo solicitar una devolución</h2>
+        <p>Escríbenos directamente al WhatsApp de la tienda donde realizaste tu pedido indicando el nombre del producto, la fecha de compra y el motivo de la devolución. Si el artículo presenta un defecto o daño, adjunta fotos o un video breve para agilizar la validación.</p>
+      </section>
+      <section>
+        <h2>5. Costos de envío de devolución</h2>
+        <ul>
+          <li>Sin costo para el cliente cuando el producto llegue defectuoso, dañado o incorrecto.</li>
+          <li>En devoluciones por cambio de opinión, el costo del envío de regreso corre por cuenta del comprador (o puede coordinarse la entrega directa con la tienda).</li>
+        </ul>
+      </section>
+      <section>
+        <h2>6. Reembolsos y cambios</h2>
+        <p>Una vez recibido y verificado el estado del producto, podrás elegir entre un cambio por un artículo igual o un reembolso por el mismo medio de pago acordado con la tienda (efectivo, transferencia o USDT) en un plazo de 3 a 7 días hábiles.</p>
+      </section>
+      <section>
+        <h2>7. Contacto</h2>
+        <p>Para iniciar cualquier solicitud o resolver dudas sobre un pedido, contacta directamente a la tienda correspondiente dentro de <a href="${escapeHtml(`${baseUrl}/`)}">nazaar.shop</a>.</p>
+      </section>
+    </main>`;
+
+    return sendHtml(
+      res,
+      renderHtmlDocument({
+        title: policyTitle,
+        description: policyDescription,
+        canonicalUrl: policyUrl,
+        image: defaultImage,
+        ogType: 'website',
+        robots: 'index, follow',
+        jsonLd: {
+          '@context': 'https://schema.org',
+          '@type': 'WebPage',
+          name: policyTitle,
+          url: policyUrl,
+          inLanguage: 'es',
+          description: policyDescription,
+        },
+        bodyHtml,
+      })
+    );
+  }
 
   // Modo portada: se activa explícitamente con home=1 o cuando no se pasa slug ni productId
   const isHomeMode = rawHome === '1' || (!rawSlug && !rawProductId);
