@@ -790,10 +790,19 @@ export const PublicProductPage: React.FC = () => {
       storeUrl: storeShareUrl,
     });
 
+    const cleanStoreUrl = slug ? `${baseUrl}/${slug}` : '';
     await shareContent({
       title: product.name,
       text,
       imageUrl: product.imagen_url || undefined,
+      storeBanner: {
+        storeName: catalog.name,
+        storeLogoUrl: catalog.logo_url,
+        storeSlogan: catalog.slogan,
+        storeUrl: cleanStoreUrl,
+        userPhone: user?.phone || null,
+        primaryColor: catalog.primary_color,
+      },
     });
   };
 
@@ -1407,10 +1416,19 @@ export const PublicProductPage: React.FC = () => {
                           productUrl: relProductUrl,
                           storeUrl: relStoreUrl,
                         });
+                        const cleanRelStoreUrl = slug ? `${baseUrl}/${slug}` : '';
                         await shareContent({
                           title: rel.name,
                           text,
                           imageUrl: rel.imagen_url || undefined,
+                          storeBanner: {
+                            storeName: catalog.name,
+                            storeLogoUrl: catalog.logo_url,
+                            storeSlogan: catalog.slogan,
+                            storeUrl: cleanRelStoreUrl,
+                            userPhone: user?.phone || null,
+                            primaryColor: catalog.primary_color,
+                          },
                         });
                       }}
                     />

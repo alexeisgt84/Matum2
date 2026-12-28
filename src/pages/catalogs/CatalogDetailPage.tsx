@@ -1556,6 +1556,7 @@ export const CatalogDetailPage = () => {
     const finalText = sections.filter(Boolean).join('\n\n').trim();
     if (!finalText) return;
 
+    const cleanStoreUrl = catalog?.slug ? `${getAppUrl()}/${catalog.slug}` : '';
     await shareContent({
       title:
         selectedProducts.length === 1 && selectedMessages.length === 0
@@ -1563,6 +1564,14 @@ export const CatalogDetailPage = () => {
           : catalog?.name || 'Selección de Catálogo',
       text: finalText,
       imageUrls,
+      storeBanner: {
+        storeName: catalog?.name,
+        storeLogoUrl: catalog?.logo_url,
+        storeSlogan: catalog?.slogan,
+        storeUrl: cleanStoreUrl,
+        userPhone: user?.phone || null,
+        primaryColor: catalog?.primary_color,
+      },
     });
   };
 
@@ -2286,6 +2295,9 @@ export const CatalogDetailPage = () => {
                                             shareTemplate={catalog?.share_template}
                                             catalogId={catalog?.id}
                                             catalogName={catalog?.name}
+                                            catalogLogoUrl={catalog?.logo_url}
+                                            catalogSlogan={catalog?.slogan}
+                                            catalogPrimaryColor={catalog?.primary_color}
                                             catalogSlug={catalog?.slug}
                                             contactNumber={user?.phone}
                                             displayCurrency={catalog?.display_currency}
@@ -2377,6 +2389,9 @@ export const CatalogDetailPage = () => {
                                     shareTemplate={catalog?.share_template}
                                     catalogId={catalog?.id}
                                     catalogName={catalog?.name}
+                                    catalogLogoUrl={catalog?.logo_url}
+                                    catalogSlogan={catalog?.slogan}
+                                    catalogPrimaryColor={catalog?.primary_color}
                                     catalogSlug={catalog?.slug}
                                     contactNumber={user?.phone}
                                     displayCurrency={catalog?.display_currency}

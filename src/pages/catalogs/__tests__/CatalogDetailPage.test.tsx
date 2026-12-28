@@ -466,6 +466,14 @@ describe('CatalogDetailPage - compartir selección múltiple', () => {
         '🛍️ *Empanada*\n💵 100 CUP\nCasera\n\n' +
         '🔗 https://nazaar.shop/tienda-demo?ref=REF1',
       imageUrls: ['https://cdn.test/p1.jpg', 'https://cdn.test/p2.jpg'],
+      storeBanner: {
+        storeName: 'Tienda Demo',
+        storeLogoUrl: undefined,
+        storeSlogan: undefined,
+        storeUrl: 'https://nazaar.shop/tienda-demo',
+        userPhone: '5350000000',
+        primaryColor: undefined,
+      },
     });
   });
 
@@ -493,6 +501,14 @@ describe('CatalogDetailPage - compartir selección múltiple', () => {
       title: 'Café Espresso',
       text: '🔥 *Café Espresso* · 150 CUP\n🔗 https://nazaar.shop/s/SHORT1',
       imageUrls: ['https://cdn.test/p1.jpg'],
+      storeBanner: {
+        storeName: 'Tienda Demo',
+        storeLogoUrl: undefined,
+        storeSlogan: undefined,
+        storeUrl: 'https://nazaar.shop/tienda-demo',
+        userPhone: '5350000000',
+        primaryColor: undefined,
+      },
     });
   });
 });

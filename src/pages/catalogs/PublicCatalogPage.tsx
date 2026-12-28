@@ -1464,10 +1464,19 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
       storeUrl,
     });
 
+    const cleanStoreUrl = slug ? `${baseUrl}/${slug}` : '';
     await shareContent({
       title: product.name,
       text,
       imageUrl: product.imagen_url || undefined,
+      storeBanner: {
+        storeName: catalog?.name,
+        storeLogoUrl: catalog?.logo_url,
+        storeSlogan: catalog?.slogan,
+        storeUrl: cleanStoreUrl,
+        userPhone: user?.phone || null,
+        primaryColor: catalog?.primary_color,
+      },
     });
   };
 

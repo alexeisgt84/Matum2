@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Capacitor } from '@capacitor/core';
 import { Share } from '@capacitor/share';
-import { applyLogoWatermark, shareContent } from '../share';
+import { applyLogoWatermark, applyStoreFooterBanner, shareContent } from '../share';
 
 vi.mock('../offlineCache', () => ({
   getCachedImageBlob: vi.fn().mockResolvedValue(null),
@@ -437,5 +437,164 @@ describe('share.ts - marca de agua y shareContent', () => {
     expect(navigator.clipboard.writeText).toHaveBeenLastCalledWith(
       'Lo mejor\n\nhttps://nazaar.shop/mi-tienda'
     );
+  });
+
+  it('applyStoreFooterBanner extiende la imagen con franja blanca, datos de tienda, enlace limpio, teléfono del usuario y sello por Nazaar', async () => {
+    const originalBlob = new Blob(['raw-image-bytes'], { type: 'image/jpeg' });
+    const bannerBlob = new Blob(['banner-image-bytes'], { type: 'image/jpeg' });
+
+    URL.createObjectURL = vi.fn(() => 'blob:mock-product-image');
+    URL.revokeObjectURL = vi.fn();
+
+    class MockImage {
+      crossOrigin = '';
+      naturalWidth = 1000;
+      naturalHeight = 800;
+      width = 1000;
+      height = 800;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      set src(_value: string) {
+        queueMicrotask(() => {
+          this.onload?.();
+        });
+      }
+    }
+    globalThis.Image = MockImage as unknown as typeof Image;
+
+    const fillRectSpy = vi.fn();
+    const fillTextSpy = vi.fn();
+    const drawImageSpy = vi.fn();
+    const mockCtx = {
+      drawImage: drawImageSpy,
+      measureText: vi.fn((text: string) => ({ width: text.length * 8 })),
+      beginPath: vi.fn(),
+      moveTo: vi.fn(),
+      arc: vi.fn(),
+      arcTo: vi.fn(),
+      closePath: vi.fn(),
+      fill: vi.fn(),
+      fillRect: fillRectSpy,
+      stroke: vi.fn(),
+      save: vi.fn(),
+      restore: vi.fn(),
+      clip: vi.fn(),
+      fillText: fillTextSpy,
+      font: '',
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      textAlign: 'left',
+      textBaseline: 'alphabetic',
+    };
+
+    const createdCanvas = {
+      width: 0,
+      height: 0,
+      getContext: () => mockCtx,
+      toBlob: (cb: (b: Blob | null) => void) => cb(bannerBlob),
+    };
+
+    const originalCreateElement = document.createElement.bind(document);
+    vi.spyOn(document, 'createElement').mockImplementation((tagName: string) => {
+      if (tagName === 'canvas') {
+        return createdCanvas as unknown as HTMLCanvasElement;
+      }
+      return originalCreateElement(tagName);
+    });
+
+    const result = await applyStoreFooterBanner(originalBlob, {
+      storeName: 'Tienda Ejemplo',
+      storeSlogan: 'Calidad y rapidez',
+      storeUrl: 'https://nazaar.shop/mi-tienda?ref=ABC123',
+      userPhone: '+53 5555 5555',
+      primaryColor: '#10b981',
+    });
+
+    expect(result).toBe(bannerBlob);
+    expect(createdCanvas.width).toBe(1000);
+    expect(createdCanvas.height).toBeGreaterThan(800);
+    expect(drawImageSpy).toHaveBeenCalled();
+
+    const texts = fillTextSpy.mock.calls.map((c) => c[0]);
+    expect(texts).toContain('Tienda Ejemplo');
+    expect(texts).toContain('Calidad y rapidez');
+    expect(texts).toContain('nazaar.shop/mi-tienda');
+    expect(texts.join(' ')).not.toContain('ABC123');
+    expect(texts).toContain('+53 5555 5555');
+    expect(texts.some((t) => typeof t === 'string' && t.includes('por Nazaar'))).toBe(true);
+  });
+
+  it('applyStoreFooterBanner omite el teléfono si userPhone no está presente', async () => {
+    const originalBlob = new Blob(['raw-image-bytes'], { type: 'image/jpeg' });
+    const bannerBlob = new Blob(['banner-no-phone'], { type: 'image/jpeg' });
+
+    URL.createObjectURL = vi.fn(() => 'blob:mock-product-image');
+    URL.revokeObjectURL = vi.fn();
+
+    class MockImage {
+      crossOrigin = '';
+      naturalWidth = 1000;
+      naturalHeight = 800;
+      width = 1000;
+      height = 800;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      set src(_value: string) {
+        queueMicrotask(() => {
+          this.onload?.();
+        });
+      }
+    }
+    globalThis.Image = MockImage as unknown as typeof Image;
+
+    const fillTextSpy = vi.fn();
+    const mockCtx = {
+      drawImage: vi.fn(),
+      measureText: vi.fn((text: string) => ({ width: text.length * 8 })),
+      beginPath: vi.fn(),
+      moveTo: vi.fn(),
+      arc: vi.fn(),
+      arcTo: vi.fn(),
+      closePath: vi.fn(),
+      fill: vi.fn(),
+      fillRect: vi.fn(),
+      stroke: vi.fn(),
+      save: vi.fn(),
+      restore: vi.fn(),
+      clip: vi.fn(),
+      fillText: fillTextSpy,
+      font: '',
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      textAlign: 'left',
+      textBaseline: 'alphabetic',
+    };
+
+    const originalCreateElement = document.createElement.bind(document);
+    vi.spyOn(document, 'createElement').mockImplementation((tagName: string) => {
+      if (tagName === 'canvas') {
+        return {
+          width: 0,
+          height: 0,
+          getContext: () => mockCtx,
+          toBlob: (cb: (b: Blob | null) => void) => cb(bannerBlob),
+        } as unknown as HTMLCanvasElement;
+      }
+      return originalCreateElement(tagName);
+    });
+
+    await applyStoreFooterBanner(originalBlob, {
+      storeName: 'Solo Tienda',
+      storeUrl: 'https://nazaar.shop/solo-tienda',
+      userPhone: null,
+    });
+
+    const texts = fillTextSpy.mock.calls.map((c) => c[0]);
+    expect(texts).toContain('Solo Tienda');
+    expect(texts).toContain('nazaar.shop/solo-tienda');
+    expect(texts).toContain('por Nazaar');
+    expect(texts.some((t) => typeof t === 'string' && t.includes('+53'))).toBe(false);
   });
 });

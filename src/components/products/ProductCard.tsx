@@ -33,6 +33,9 @@ interface ProductCardProps {
   shareTemplate?: string | null;
   catalogId?: string | null;
   catalogName?: string | null;
+  catalogLogoUrl?: string | null;
+  catalogSlogan?: string | null;
+  catalogPrimaryColor?: string | null;
   contactNumber?: string | null;
   catalogSlug?: string | null;
   displayCurrency?: string;
@@ -63,6 +66,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   shareTemplate,
   catalogId,
   catalogName,
+  catalogLogoUrl,
+  catalogSlogan,
+  catalogPrimaryColor,
   contactNumber,
   catalogSlug,
   displayCurrency,
@@ -162,10 +168,19 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       storeUrl,
     });
 
+    const cleanStoreUrl = catalogSlug ? `${baseUrl}/${catalogSlug}` : '';
     await shareContent({
       title: product.name,
       text,
       imageUrl: product.imagen_url || undefined,
+      storeBanner: {
+        storeName: catalogName,
+        storeLogoUrl: catalogLogoUrl,
+        storeSlogan: catalogSlogan,
+        storeUrl: cleanStoreUrl,
+        userPhone: contactNumber || null,
+        primaryColor: catalogPrimaryColor,
+      },
     });
   };
 
