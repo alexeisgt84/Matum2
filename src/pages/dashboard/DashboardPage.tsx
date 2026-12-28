@@ -34,6 +34,9 @@ import { AdVerticalRail } from '../../components/ads/AdVerticalRail';
 import { useActiveAds } from '../../hooks/useActiveAds';
 import { useStore } from '../../store/useStore';
 import { useShareStore } from '../../store/shareStore';
+import { applyStoreSeo } from '../../lib/seo';
+import { getAppBaseUrl } from '../../lib/urlHelper';
+import { useSystemSettings } from '../../hooks/useSystemSettings';
 
 type FilterMode = 'all' | 'affiliates';
 
@@ -56,6 +59,7 @@ export const DashboardPage = () => {
     getPublicCatalogs,
   } = usePublicCatalogs();
   const { sharedContentList } = useShareStore();
+  const { settings } = useSystemSettings();
   const navigate = useNavigate();
   const { bannerAds, verticalAds, inFeedAds, modalAd } = useActiveAds({
     placement: 'directory',
@@ -68,6 +72,33 @@ export const DashboardPage = () => {
   const sharedCatalogIds = useMemo(() => new Set(sharedCatalogs.map((c) => c.id)), [sharedCatalogs]);
 
   const userId = user?.id;
+
+  useEffect(() => {
+    const baseUrl = getAppBaseUrl(settings.app_url).replace(/\/+$/, '');
+    const homeUrl = `${baseUrl}/`;
+    const description =
+      'Explora tiendas y catálogos online en Nazaar. Descubre productos con precios en CUP y USD y realiza tus pedidos directos por WhatsApp.';
+
+    return applyStoreSeo({
+      title: 'Nazaar — Tiendas, Catálogos Online y Marketplace con Pedidos por WhatsApp',
+      description,
+      image: `${baseUrl}/icon.png`,
+      url: homeUrl,
+      canonicalUrl: homeUrl,
+      robots: 'index, follow',
+      jsonLd: {
+        '@type': 'WebSite',
+        name: 'Nazaar',
+        url: homeUrl,
+        inLanguage: 'es',
+        potentialAction: {
+          '@type': 'SearchAction',
+          target: `${homeUrl}?q={search_term_string}`,
+          'query-input': 'required name=search_term_string',
+        },
+      },
+    });
+  }, [settings.app_url]);
 
   useEffect(() => {
     getPublicCatalogs();

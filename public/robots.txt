@@ -1,0 +1,111 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /profile
+Disallow: /login
+Disallow: /register
+Disallow: /forgot-password
+Disallow: /catalogs
+Disallow: /followed-catalogs
+Disallow: /s/
+
+User-agent: Googlebot
+Allow: /
+Disallow: /admin
+Disallow: /profile
+Disallow: /login
+Disallow: /register
+Disallow: /forgot-password
+Disallow: /catalogs
+Disallow: /followed-catalogs
+Disallow: /s/
+
+User-agent: Bingbot
+Allow: /
+Disallow: /admin
+Disallow: /profile
+Disallow: /login
+Disallow: /register
+Disallow: /forgot-password
+Disallow: /catalogs
+Disallow: /followed-catalogs
+Disallow: /s/
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /admin
+Disallow: /profile
+Disallow: /login
+Disallow: /register
+Disallow: /forgot-password
+Disallow: /catalogs
+Disallow: /followed-catalogs
+Disallow: /s/
+
+User-agent: GPTBot
+Allow: /
+Disallow: /admin
+Disallow: /profile
+Disallow: /login
+Disallow: /register
+Disallow: /forgot-password
+Disallow: /catalogs
+Disallow: /followed-catalogs
+Disallow: /s/
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /admin
+Disallow: /profile
+Disallow: /login
+Disallow: /register
+Disallow: /forgot-password
+Disallow: /catalogs
+Disallow: /followed-catalogs
+Disallow: /s/
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /admin
+Disallow: /profile
+Disallow: /login
+Disallow: /register
+Disallow: /forgot-password
+Disallow: /catalogs
+Disallow: /followed-catalogs
+Disallow: /s/
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /admin
+Disallow: /profile
+Disallow: /login
+Disallow: /register
+Disallow: /forgot-password
+Disallow: /catalogs
+Disallow: /followed-catalogs
+Disallow: /s/
+
+User-agent: Applebot-Extended
+Allow: /
+Disallow: /admin
+Disallow: /profile
+Disallow: /login
+Disallow: /register
+Disallow: /forgot-password
+Disallow: /catalogs
+Disallow: /followed-catalogs
+Disallow: /s/
+
+User-agent: Google-Extended
+Allow: /
+Disallow: /admin
+Disallow: /profile
+Disallow: /login
+Disallow: /register
+Disallow: /forgot-password
+Disallow: /catalogs
+Disallow: /followed-catalogs
+Disallow: /s/
+
+Sitemap: https://nazaar.shop/sitemap.xml

@@ -20,6 +20,7 @@ interface ProductCardProps {
   adSelectionMode?: boolean;
   isSelectedForAd?: boolean;
   isPromotedInAds?: boolean;
+  productHref?: string;
   onToggleAdSelect?: () => void;
   onQuickAddToAds?: () => void;
   onOpen: () => void;
@@ -45,6 +46,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   adSelectionMode = false,
   isSelectedForAd = false,
   isPromotedInAds = false,
+  productHref,
   onToggleAdSelect,
   onQuickAddToAds,
   onOpen,
@@ -75,13 +77,13 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
   return (
     <div
-      role="link"
-      tabIndex={0}
+      role={productHref ? undefined : 'link'}
+      tabIndex={productHref ? undefined : 0}
       onClick={handleCardActivate}
       onKeyDown={e => {
-        if (e.key === 'Enter') handleCardActivate();
+        if (!productHref && e.key === 'Enter') handleCardActivate();
       }}
-      aria-label={product.name}
+      aria-label={productHref ? undefined : product.name}
       className={`group relative flex flex-col min-w-0 w-full cursor-pointer animate-store-fade-up focus-visible:outline-none rounded-2xl bg-surface border shadow-sm hover:shadow-xl transition-all duration-300 font-store ${
         resolvedBadgeStyle === 'circular_seal' ? 'overflow-visible' : 'overflow-hidden'
       } ${
@@ -199,7 +201,21 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         )}
 
         <h3 className="font-display text-base sm:text-lg font-bold text-primary leading-snug truncate">
-          {product.name}
+          {productHref ? (
+            <a
+              href={productHref}
+              onClick={e => {
+                e.preventDefault();
+                e.stopPropagation();
+                handleCardActivate();
+              }}
+              className="hover:underline focus-visible:outline-none focus-visible:underline"
+            >
+              {product.name}
+            </a>
+          ) : (
+            product.name
+          )}
         </h3>
 
         {product.description && product.description.trim() && (

@@ -336,6 +336,9 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
   // Título, Open Graph y JSON-LD de la tienda
   useEffect(() => {
     if (!catalog || embedded) return;
+    const baseUrl = getAppUrl().replace(/\/+$/, '');
+    const canonicalSlug = catalog.slug || catalog.id;
+    const canonicalUrl = `${baseUrl}/${encodeURIComponent(canonicalSlug)}`;
     return applyStoreSeo({
       title: catalog.slogan ? `${catalog.name} · ${catalog.slogan}` : catalog.name,
       description:
@@ -343,17 +346,20 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
         catalog.description ||
         `Explora los productos de ${catalog.name} y haz tu pedido por WhatsApp.`,
       image: catalog.logo_url || catalog.cover_url,
-      url: getCurrentPublicUrl(settings.app_url) || undefined,
+      url: getCurrentPublicUrl(settings.app_url) || canonicalUrl,
+      canonicalUrl,
+      robots: catalog.is_public === false ? 'noindex, nofollow' : 'index, follow',
       jsonLd: {
         '@type': 'Store',
         name: catalog.name,
         description: catalog.description || catalog.slogan || undefined,
         image: catalog.logo_url || catalog.cover_url || undefined,
+        url: canonicalUrl,
         telephone: vendorPhone || catalog.footer_phone || undefined,
         address: catalog.footer_address || undefined,
       },
     });
-  }, [catalog, embedded, vendorPhone, settings.app_url]);
+  }, [catalog, embedded, vendorPhone, settings.app_url, getAppUrl]);
 
   useEffect(() => {
     if (!slug) return;
@@ -1852,6 +1858,7 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
                                   ? () => setAdPromoteProducts([toAdCandidate(product)])
                                   : undefined
                               }
+                              productHref={`/${encodeURIComponent(catalog?.slug || catalog?.id || slug || '')}/p/${encodeURIComponent(product.id)}`}
                               onOpen={() => openProductDetail(product)}
                               onAdd={() => addToCart(product)}
                               onRemove={() => removeFromCart(product.id)}
@@ -1918,6 +1925,7 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
                           ? () => setAdPromoteProducts([toAdCandidate(product)])
                           : undefined
                       }
+                      productHref={`/${encodeURIComponent(catalog?.slug || catalog?.id || slug || '')}/p/${encodeURIComponent(product.id)}`}
                       onOpen={() => openProductDetail(product)}
                       onAdd={() => addToCart(product)}
                       onRemove={() => removeFromCart(product.id)}

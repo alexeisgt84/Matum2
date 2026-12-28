@@ -1,6 +1,29 @@
 {
   "rewrites": [
     {
+      "source": "/sitemap.xml",
+      "destination": "/api/sitemap"
+    },
+    {
+      "source": "/llms.txt",
+      "destination": "/api/llms"
+    },
+    {
+      "source": "/feed.xml",
+      "destination": "/api/feed"
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(WhatsApp|facebookexternalhit|Facebot|TelegramBot|Twitterbot|Discordbot|Slackbot|LinkedInBot|Applebot|Pinterest|SkypeUriPreview|Viber|Googlebot|Google-InspectionTool|Google-Extended|Storebot-Google|Bingbot|Slurp|DuckDuckBot|Baiduspider|YandexBot|OAI-SearchBot|GPTBot|ChatGPT-User|PerplexityBot|Perplexity-User|ClaudeBot|Claude-Web|anthropic-ai|Bytespider|Meta-ExternalAgent).*"
+        }
+      ],
+      "destination": "/api/og?home=1"
+    },
+    {
       "source": "/s/:code([A-Za-z0-9]{4,16})",
       "has": [
         {
@@ -21,24 +44,35 @@
         {
           "type": "header",
           "key": "user-agent",
-          "value": ".*(WhatsApp|facebookexternalhit|Facebot|TelegramBot|Twitterbot|Discordbot|Slackbot|LinkedInBot).*"
+          "value": ".*(WhatsApp|facebookexternalhit|Facebot|TelegramBot|Twitterbot|Discordbot|Slackbot|LinkedInBot|Applebot|Pinterest|SkypeUriPreview|Viber|Googlebot|Google-InspectionTool|Google-Extended|Storebot-Google|Bingbot|Slurp|DuckDuckBot|Baiduspider|YandexBot|OAI-SearchBot|GPTBot|ChatGPT-User|PerplexityBot|Perplexity-User|ClaudeBot|Claude-Web|anthropic-ai|Bytespider|Meta-ExternalAgent).*"
         }
       ],
       "destination": "/api/og?slug=:slug&productId=:productId"
     },
     {
-      "source": "/:slug((?!api|s|login|register|forgot-password|catalogs|followed-catalogs|profile|admin|assets|icon\\.png|favicon-32x32\\.png|favicon-192x192\\.png|apple-touch-icon\\.png|manifest\\.webmanifest|sw\\.js|vite\\.svg)[^/]+)",
+      "source": "/:slug((?!api|s|login|register|forgot-password|catalogs|followed-catalogs|profile|admin|assets).*)/producto/:productId",
       "has": [
         {
           "type": "header",
           "key": "user-agent",
-          "value": ".*(WhatsApp|facebookexternalhit|Facebot|TelegramBot|Twitterbot|Discordbot|Slackbot|LinkedInBot).*"
+          "value": ".*(WhatsApp|facebookexternalhit|Facebot|TelegramBot|Twitterbot|Discordbot|Slackbot|LinkedInBot|Applebot|Pinterest|SkypeUriPreview|Viber|Googlebot|Google-InspectionTool|Google-Extended|Storebot-Google|Bingbot|Slurp|DuckDuckBot|Baiduspider|YandexBot|OAI-SearchBot|GPTBot|ChatGPT-User|PerplexityBot|Perplexity-User|ClaudeBot|Claude-Web|anthropic-ai|Bytespider|Meta-ExternalAgent).*"
+        }
+      ],
+      "destination": "/api/og?slug=:slug&productId=:productId"
+    },
+    {
+      "source": "/:slug((?!api|s|login|register|forgot-password|catalogs|followed-catalogs|profile|admin|assets|icon\\.png|favicon-32x32\\.png|favicon-192x192\\.png|apple-touch-icon\\.png|manifest\\.webmanifest|sw\\.js|vite\\.svg|robots\\.txt|sitemap\\.xml|llms\\.txt|feed\\.xml|nazaar-indexnow-9f4e2b7a1c8d4036a5e1b8c2d7f0491e\\.txt)[^/]+)",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(WhatsApp|facebookexternalhit|Facebot|TelegramBot|Twitterbot|Discordbot|Slackbot|LinkedInBot|Applebot|Pinterest|SkypeUriPreview|Viber|Googlebot|Google-InspectionTool|Google-Extended|Storebot-Google|Bingbot|Slurp|DuckDuckBot|Baiduspider|YandexBot|OAI-SearchBot|GPTBot|ChatGPT-User|PerplexityBot|Perplexity-User|ClaudeBot|Claude-Web|anthropic-ai|Bytespider|Meta-ExternalAgent).*"
         }
       ],
       "destination": "/api/og?slug=:slug"
     },
     {
-      "source": "/((?!api/|assets/).*)",
+      "source": "/((?!api/|assets/|robots\\.txt|sitemap\\.xml|llms\\.txt|feed\\.xml|nazaar-indexnow-9f4e2b7a1c8d4036a5e1b8c2d7f0491e\\.txt).*)",
       "destination": "/index.html"
     }
   ],

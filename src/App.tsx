@@ -98,6 +98,30 @@ function App() {
     }
   }, [theme]);
 
+  useEffect(() => {
+    const path = location.pathname;
+    const noIndexPrefixes = [
+      '/login',
+      '/register',
+      '/forgot-password',
+      '/catalogs',
+      '/followed-catalogs',
+      '/profile',
+      '/admin',
+      '/s/',
+    ];
+    const shouldNoIndex = noIndexPrefixes.some((prefix) => path.startsWith(prefix));
+    const robotsValue = shouldNoIndex ? 'noindex, nofollow' : 'index, follow';
+
+    let meta = document.head.querySelector<HTMLMetaElement>('meta[name="robots"]');
+    if (!meta) {
+      meta = document.createElement('meta');
+      meta.setAttribute('name', 'robots');
+      document.head.appendChild(meta);
+    }
+    meta.setAttribute('content', robotsValue);
+  }, [location.pathname]);
+
   return (
     <HeaderProvider>
       <div className="min-h-screen bg-background text-primary flex flex-col transition-colors duration-300">

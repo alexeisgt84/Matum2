@@ -636,24 +636,31 @@ export const PublicProductPage: React.FC = () => {
   useEffect(() => {
     if (!product || !catalog) return;
     const isOut = product.is_out_of_stock || product.stock_status === 'out_of_stock';
+    const baseUrl = getAppUrl().replace(/\/+$/, '');
+    const canonicalSlug = catalog.slug || catalog.id;
+    const canonicalUrl = `${baseUrl}/${encodeURIComponent(canonicalSlug)}/p/${encodeURIComponent(product.id)}`;
     return applyStoreSeo({
       title: `${product.name} · ${catalog.name}`,
       description:
         product.description || `Disponible en ${catalog.name}. Haz tu pedido por WhatsApp.`,
       image: product.imagen_url || catalog.logo_url || catalog.cover_url,
-      url: getCurrentPublicUrl(settings.app_url) || undefined,
+      url: getCurrentPublicUrl(settings.app_url) || canonicalUrl,
+      canonicalUrl,
+      robots: catalog.is_public === false ? 'noindex, nofollow' : 'index, follow',
       type: 'product',
       jsonLd: {
         '@type': 'Product',
         name: product.name,
         description: product.description || undefined,
         image: product.imagen_url || undefined,
+        url: canonicalUrl,
         offers:
           product.price !== null
             ? {
                 '@type': 'Offer',
                 price: product.price,
                 priceCurrency: product.currency || 'CUP',
+                url: canonicalUrl,
                 availability: isOut
                   ? 'https://schema.org/OutOfStock'
                   : 'https://schema.org/InStock',
@@ -661,7 +668,7 @@ export const PublicProductPage: React.FC = () => {
             : undefined,
       },
     });
-  }, [product, catalog, settings.app_url]);
+  }, [product, catalog, settings.app_url, getAppUrl]);
 
   const pricingCtx = useMemo(() => buildPricingContext(catalog, vendorPlan), [catalog, vendorPlan]);
   const unitPriceParts = useMemo(

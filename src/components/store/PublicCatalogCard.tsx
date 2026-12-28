@@ -1,5 +1,5 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Coins, Package, Store, Settings, Sparkles, Users, Edit3, Trash2, ShieldAlert, Lock } from 'lucide-react';
 import type { PublicCatalogItem } from '../../hooks/usePublicCatalogs';
 import type { Catalog } from '../../types/catalog';
@@ -170,7 +170,13 @@ export const PublicCatalogCard: React.FC<PublicCatalogCardProps> = ({
 
           {/* Nombre y eslogan */}
           <h3 className="font-display text-base font-bold text-primary group-hover:text-accent transition-colors truncate">
-            {catalog.name}
+            <Link
+              to={storeUrl}
+              onClick={(e) => e.stopPropagation()}
+              className="hover:underline focus-visible:outline-none focus-visible:underline"
+            >
+              {catalog.name}
+            </Link>
           </h3>
 
           {catalog.slogan ? (
@@ -190,12 +196,9 @@ export const PublicCatalogCard: React.FC<PublicCatalogCardProps> = ({
 
         {/* Footer con los dos botones: "Entrar a tienda" y "Configurar" si es dueño o colaborador */}
         <div className="pt-3 mt-3 border-t border-border flex items-center gap-2">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              navigate(storeUrl);
-            }}
+          <Link
+            to={storeUrl}
+            onClick={(e) => e.stopPropagation()}
             className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-semibold transition-all active:scale-[0.98] ${
               canConfigure
                 ? 'flex-1 bg-surface-hover hover:bg-border/60 text-primary border border-border'
@@ -204,20 +207,17 @@ export const PublicCatalogCard: React.FC<PublicCatalogCardProps> = ({
           >
             <Store size={14} className={canConfigure ? 'text-secondary' : ''} />
             <span>Entrar a tienda</span>
-          </button>
+          </Link>
 
           {canConfigure && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                navigate(configUrl);
-              }}
+            <Link
+              to={configUrl}
+              onClick={(e) => e.stopPropagation()}
               className="flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-text)] text-xs font-semibold shadow-sm transition-all active:scale-[0.98]"
             >
               <Settings size={14} />
               <span>Configurar</span>
-            </button>
+            </Link>
           )}
         </div>
       </div>
