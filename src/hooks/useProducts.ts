@@ -323,6 +323,10 @@ export const useProducts = (
         name: form.name.trim(),
         description: form.description?.trim() || null,
         price: form.price === '' || form.price === null ? null : Number(form.price),
+        base_price:
+          form.base_price === '' || form.base_price === null || form.base_price === undefined
+            ? null
+            : Number(form.base_price),
         currency: form.currency,
         imagen_url,
         category_id: form.category_id || null,

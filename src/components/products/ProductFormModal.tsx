@@ -5,7 +5,8 @@ import { Input } from '../ui/Input';
 import { Select } from '../ui/Select';
 import type { Product, ProductForm } from '../../types/product';
 import type { Category } from '../../types/category';
-import { Save, Tag, Send, Coins, Sparkles, Crown, Calculator, Link2Off, Plus, Check, ChevronDown, Settings, Package, Truck, Clock, Star, ShoppingBag, X, Ruler, FileText, ShieldCheck, ChevronUp, Search } from 'lucide-react';
+import { Save, Tag, Send, Coins, Sparkles, Crown, Calculator, Link2Off, Plus, Check, ChevronDown, Settings, Package, Truck, Clock, Star, ShoppingBag, X, Ruler, FileText, ShieldCheck, ChevronUp, Search, Lock, TrendingUp, TrendingDown, AlertTriangle } from 'lucide-react';
+import { calculateProductProfitability, formatAmount } from '../../lib/pricing';
 import { CalculatorModal } from '../ui/CalculatorModal';
 import { ImageUpload } from '../ui/ImageUpload';
 import { toast } from 'react-hot-toast';
@@ -38,6 +39,8 @@ interface ProductFormModalProps {
   prefilledData?: { description?: string; file?: File; preview?: string } | null;
   categories?: Category[];
   catalogId?: string;
+  usdToCupRate?: number | null;
+  cupToUsdRate?: number | null;
   onUnlink?: (product: Product) => Promise<boolean>;
   onCategoryCreated?: (category: Category) => void;
 }
@@ -54,6 +57,8 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   prefilledData,
   categories = EMPTY_CATEGORIES,
   catalogId,
+  usdToCupRate,
+  cupToUsdRate,
   onUnlink,
   onCategoryCreated,
 }) => {
@@ -64,6 +69,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
     details_and_dimensions: '',
     care_and_maintenance: '',
     price: '',
+    base_price: '',
     currency: 'USD',
     imagen_url: null,
     category_id: null,
@@ -96,6 +102,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   const [file, setFile] = useState<File | undefined>(undefined);
   const [preview, setPreview] = useState<string | null>(null);
   const [calculatorOpen, setCalculatorOpen] = useState(false);
+  const [calculatorTarget, setCalculatorTarget] = useState<'price' | 'base_price'>('price');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [parentProductId, setParentProductId] = useState<string | null>(null);
   const [detectedPrices, setDetectedPrices] = useState<DetectedPrice[]>([]);
@@ -268,6 +275,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         details_and_dimensions: product.details_and_dimensions || '',
         care_and_maintenance: product.care_and_maintenance || '',
         price: product.price?.toString() || '',
+        base_price: product.base_price !== null && product.base_price !== undefined ? product.base_price.toString() : '',
         currency: product.currency || 'USD',
         imagen_url: product.imagen_url,
         category_id: product.category_id || null,
@@ -295,6 +303,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         details_and_dimensions: '',
         care_and_maintenance: '',
         price: parsed.bestPrice ? parsed.bestPrice.price.toString() : '',
+        base_price: '',
         currency: parsed.bestPrice ? parsed.bestPrice.currency : 'USD',
         imagen_url: null,
         category_id: null,
@@ -321,6 +330,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         details_and_dimensions: '',
         care_and_maintenance: '',
         price: '',
+        base_price: '',
         currency: 'USD',
         imagen_url: null,
         category_id: null,
@@ -371,6 +381,16 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
     ? computePriceDropUpdate(product.price, product.currency, parsedFormPrice, form.currency)
     : null;
   const hasExistingPriceDrop = getActivePriceDropPercent(product) !== null;
+
+  const profitability = calculateProductProfitability({
+    price: form.price,
+    basePrice: form.base_price,
+    currency: form.currency,
+    commissionAmount: form.commission_amount,
+    commissionCurrency: form.commission_currency,
+    usdToCupRate,
+    cupToUsdRate,
+  });
 
   const isSelectingNewNow = currentBadges.includes('new') && !savedBadges.includes('new');
   const basePreviewContext: ProductBadgeTimingContext | null = product
@@ -610,7 +630,10 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                   rightElement={
                     <button
                       type="button"
-                      onClick={() => setCalculatorOpen(true)}
+                      onClick={() => {
+                        setCalculatorTarget('price');
+                        setCalculatorOpen(true);
+                      }}
                       className="w-8 h-8 flex items-center justify-center rounded-lg bg-surface hover:bg-surface-hover border border-border text-secondary hover:text-primary transition-colors active:scale-95 shadow-sm"
                       title="Abrir calculadora"
                     >
@@ -649,6 +672,185 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                   </button>
                 ))}
               </div>
+            </div>
+
+            {/* Precio Base (Costo Privado) y Margen de Operación */}
+            <div className="p-3.5 rounded-2xl bg-surface-hover/40 border border-border space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-primary uppercase tracking-wider">
+                  <Lock size={13} className="text-secondary" />
+                  <span>Precio base / costo (Privado)</span>
+                </div>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-surface border border-border text-secondary">
+                  {form.currency}
+                </span>
+              </div>
+
+              <Input
+                label="Precio base / costo"
+                aria-label="Precio base / costo (Privado)"
+                type="text"
+                inputMode="decimal"
+                placeholder="Opcional (costo real)"
+                value={form.base_price ?? ''}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === '' || /^\d*\.?\d*$/.test(val)) {
+                    setForm((prev) => ({ ...prev, base_price: val }));
+                  }
+                }}
+                icon={Lock}
+                disabled={isAnalyzing || Boolean(parentProductId)}
+                rightElement={
+                  !parentProductId && !isAnalyzing ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCalculatorTarget('base_price');
+                        setCalculatorOpen(true);
+                      }}
+                      className="w-8 h-8 flex items-center justify-center rounded-lg bg-surface hover:bg-surface-hover border border-border text-secondary hover:text-primary transition-colors active:scale-95 shadow-sm"
+                      title="Abrir calculadora para precio base"
+                      aria-label="Abrir calculadora para precio base"
+                    >
+                      <Calculator size={16} />
+                    </button>
+                  ) : undefined
+                }
+              />
+
+              <p className="text-[11px] text-secondary leading-relaxed -mt-1">
+                {parentProductId
+                  ? 'Sincronizado automáticamente con el precio del catálogo origen.'
+                  : `Solo visible para ti (no se muestra a tus clientes). Se usa en la misma moneda del precio de venta (${form.currency}).`}
+              </p>
+
+              {profitability && (
+                <div
+                  data-testid="profitability-summary"
+                  className={`p-3 rounded-xl border space-y-2 text-xs transition-colors ${
+                    profitability.status === 'profit'
+                      ? 'bg-emerald-500/10 border-emerald-500/25'
+                      : profitability.status === 'breakeven'
+                        ? 'bg-amber-500/10 border-amber-500/25'
+                        : 'bg-red-500/10 border-red-500/25'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-1.5 font-bold">
+                      {profitability.status === 'profit' ? (
+                        <TrendingUp size={15} className="text-emerald-400 shrink-0" />
+                      ) : profitability.status === 'breakeven' ? (
+                        <AlertTriangle size={15} className="text-amber-400 shrink-0" />
+                      ) : (
+                        <TrendingDown size={15} className="text-red-400 shrink-0" />
+                      )}
+                      <span
+                        className={
+                          profitability.status === 'profit'
+                            ? 'text-emerald-400'
+                            : profitability.status === 'breakeven'
+                              ? 'text-amber-400'
+                              : 'text-red-400'
+                        }
+                      >
+                        {profitability.profit < 0 ? 'Pérdida por venta' : 'Ganancia por venta'}
+                      </span>
+                    </div>
+                    <div className="text-right">
+                      <div
+                        className={`font-extrabold tabular-nums text-sm ${
+                          profitability.status === 'profit'
+                            ? 'text-emerald-400'
+                            : profitability.status === 'breakeven'
+                              ? 'text-amber-400'
+                              : 'text-red-400'
+                        }`}
+                      >
+                        {profitability.profit > 0 ? '+' : ''}
+                        {formatAmount(profitability.profit)} {profitability.currency}
+                      </div>
+                      {profitability.markupPercent !== null && (
+                        <div className="text-[10px] text-secondary font-medium tabular-nums">
+                          {profitability.markupPercent > 0 ? '+' : ''}
+                          {profitability.markupPercent}% sobre costo
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-border/40 space-y-1 text-[11px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-secondary font-medium">Margen para bajar precio:</span>
+                      <span
+                        className={`font-bold tabular-nums text-right ${
+                          profitability.status === 'profit'
+                            ? 'text-primary'
+                            : profitability.status === 'breakeven'
+                              ? 'text-amber-400'
+                              : 'text-red-400'
+                        }`}
+                      >
+                        {profitability.profit > 0
+                          ? `Hasta -${formatAmount(profitability.maxDiscountAmount)} ${profitability.currency} (-${profitability.maxDiscountPercent}%)`
+                          : profitability.profit === 0
+                            ? `0 ${profitability.currency} (0%) · En punto de equilibrio`
+                            : 'Sin margen · Estás vendiendo por debajo del costo'}
+                      </span>
+                    </div>
+                    {profitability.profit > 0 && (
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-secondary">Precio mínimo sin pérdida:</span>
+                        <span className="font-bold text-primary tabular-nums">
+                          {formatAmount(profitability.minBreakEvenPrice)} {profitability.currency}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  {profitability.commissionInProductCurrency !== null &&
+                    profitability.commissionInProductCurrency !== undefined &&
+                    profitability.commissionInProductCurrency > 0 && (
+                      <div className="pt-2 border-t border-border/40 space-y-1 text-[11px]">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-amber-400 font-bold flex items-center gap-1">
+                            <Coins size={11} />
+                            Con comisión de afiliado ({formatAmount(profitability.commissionInProductCurrency)} {profitability.currency}):
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-secondary">Ganancia neta:</span>
+                          <span
+                            className={`font-bold tabular-nums ${
+                              (profitability.netProfitAfterCommission ?? 0) > 0
+                                ? 'text-emerald-400'
+                                : (profitability.netProfitAfterCommission ?? 0) === 0
+                                  ? 'text-amber-400'
+                                  : 'text-red-400'
+                            }`}
+                          >
+                            {(profitability.netProfitAfterCommission ?? 0) > 0 ? '+' : ''}
+                            {formatAmount(profitability.netProfitAfterCommission ?? 0)} {profitability.currency}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-secondary">Margen neto para bajar:</span>
+                          <span className="font-bold text-primary tabular-nums">
+                            {(profitability.netMaxDiscountAmount ?? 0) > 0
+                              ? `Hasta -${formatAmount(profitability.netMaxDiscountAmount ?? 0)} ${profitability.currency} (-${profitability.netMaxDiscountPercent ?? 0}%)`
+                              : `0 ${profitability.currency} (0%)`}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-secondary">Precio mínimo con comisión:</span>
+                          <span className="font-bold text-primary tabular-nums">
+                            {formatAmount(profitability.minPriceWithCommission ?? 0)} {profitability.currency}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                </div>
+              )}
             </div>
 
             {/* Sugerencias de Precios Detectados */}
@@ -1387,8 +1589,18 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       <CalculatorModal
         isOpen={calculatorOpen}
         onClose={() => setCalculatorOpen(false)}
-        onConfirm={(val) => setForm(prev => ({ ...prev, price: val.toString() }))}
-        initialValue={parseFloat(form.price.toString()) || 0}
+        onConfirm={(val) =>
+          setForm((prev) =>
+            calculatorTarget === 'base_price'
+              ? { ...prev, base_price: val.toString() }
+              : { ...prev, price: val.toString() }
+          )
+        }
+        initialValue={
+          parseFloat(
+            (calculatorTarget === 'base_price' ? form.base_price : form.price)?.toString() || '0'
+          ) || 0
+        }
       />
 
       {catalogId && (

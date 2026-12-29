@@ -161,3 +161,96 @@ describe('ProductFormModal - botón Aceptar y enviar según plan', () => {
     expect(screen.queryByRole('button', { name: /Aceptar y enviar/i })).not.toBeInTheDocument();
   });
 });
+
+describe('ProductFormModal - precio base y rentabilidad', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockProfile = {
+      id: 'user-1',
+      plan: 'free',
+      gemini_api_key: null,
+    };
+  });
+
+  it('permite ingresar precio base, muestra ganancia y margen en tiempo real y envía base_price al guardar', async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn().mockResolvedValue(true);
+    const onClose = vi.fn();
+
+    render(
+      <ProductFormModal
+        isOpen={true}
+        onClose={onClose}
+        onSave={onSave}
+        product={{
+          ...sampleProduct,
+          price: 100,
+          base_price: null,
+        }}
+      />
+    );
+
+    const basePriceInput = screen.getByLabelText(/Precio base \/ costo \(Privado\)/i);
+    expect(basePriceInput).toBeEnabled();
+
+    await user.type(basePriceInput, '70');
+
+    const summary = screen.getByTestId('profitability-summary');
+    expect(summary).toHaveTextContent(/Ganancia por venta/i);
+    expect(summary).toHaveTextContent(/\+30 USD/i);
+    expect(summary).toHaveTextContent(/Hasta -30 USD \(-30%\)/i);
+    expect(summary).toHaveTextContent(/70 USD/i);
+
+    await user.click(screen.getByRole('button', { name: /Guardar Cambios/i }));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ base_price: '70', price: '100' }),
+      sampleProduct.id,
+      undefined,
+      false
+    );
+  });
+
+  it('muestra alerta de pérdida cuando el precio base es mayor al precio de venta', () => {
+    render(
+      <ProductFormModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onSave={vi.fn().mockResolvedValue(true)}
+        product={{
+          ...sampleProduct,
+          price: 40,
+          base_price: 50,
+        }}
+      />
+    );
+
+    const summary = screen.getByTestId('profitability-summary');
+    expect(summary).toHaveTextContent(/Pérdida por venta/i);
+    expect(summary).toHaveTextContent(/-10 USD/i);
+    expect(summary).toHaveTextContent(/Sin margen/i);
+  });
+
+  it('deshabilita el campo precio base cuando el producto está vinculado a un catálogo origen', () => {
+    render(
+      <ProductFormModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onSave={vi.fn().mockResolvedValue(true)}
+        product={{
+          ...sampleProduct,
+          parent_product_id: 'parent-prod-1',
+          price: 120,
+          base_price: 90,
+        }}
+      />
+    );
+
+    const basePriceInput = screen.getByLabelText(/Precio base \/ costo \(Privado\)/i);
+    expect(basePriceInput).toBeDisabled();
+    expect(basePriceInput).toHaveValue('90');
+    expect(
+      screen.getByText(/Sincronizado automáticamente con el precio del catálogo origen/i)
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('profitability-summary')).toHaveTextContent(/\+30 USD/i);
+  });
+});

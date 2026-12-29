@@ -40,6 +40,7 @@ export interface ProductForm {
   name: string;
   description: string;
   price: number | string;
+  base_price?: number | string;
   currency: string;
   imagen_url?: string | null;
   category_id?: number | null;

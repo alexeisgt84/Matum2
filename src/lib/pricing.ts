@@ -233,3 +233,122 @@ export const getPriceDropSavings = (
     percent: pct,
   };
 };
+
+export type ProfitabilityStatus = 'profit' | 'breakeven' | 'loss';
+
+export interface ProfitabilityInput {
+  price: number | string | null | undefined;
+  basePrice: number | string | null | undefined;
+  currency?: string | null;
+  commissionAmount?: number | string | null;
+  commissionCurrency?: string | null;
+  usdToCupRate?: number | null;
+  cupToUsdRate?: number | null;
+}
+
+export interface ProductProfitability {
+  sellPrice: number;
+  basePrice: number;
+  currency: string;
+  /** Ganancia bruta por unidad (sellPrice - basePrice). Negativa si hay pérdida. */
+  profit: number;
+  /** Margen sobre precio de venta (%). Coincide con el descuento máximo (%) posible sin perder. */
+  marginPercent: number;
+  /** Rentabilidad / recargo sobre costo (%). null si basePrice === 0. */
+  markupPercent: number | null;
+  /** Monto máximo que se puede rebajar el precio sin perder dinero (>= 0). */
+  maxDiscountAmount: number;
+  /** Porcentaje máximo que se puede rebajar el precio sin perder dinero (>= 0). */
+  maxDiscountPercent: number;
+  /** Precio mínimo sin pérdida (= basePrice). */
+  minBreakEvenPrice: number;
+  status: ProfitabilityStatus;
+  /** Datos netos si el producto tiene comisión de afiliado convertible a la moneda del producto. */
+  commissionInProductCurrency?: number | null;
+  netProfitAfterCommission?: number | null;
+  netMaxDiscountAmount?: number | null;
+  netMaxDiscountPercent?: number | null;
+  minPriceWithCommission?: number | null;
+}
+
+const parseOptionalFiniteNumber = (value: number | string | null | undefined): number | null => {
+  if (value === null || value === undefined || value === '') return null;
+  const num = Number(value);
+  return Number.isFinite(num) ? num : null;
+};
+
+const round2 = (n: number): number => Math.round(n * 100) / 100;
+
+/**
+ * Calcula ganancia por venta y margen de operación para bajar el precio a partir
+ * del precio de venta y el precio base (costo privado).
+ */
+export const calculateProductProfitability = (
+  input: ProfitabilityInput
+): ProductProfitability | null => {
+  const sellPrice = parseOptionalFiniteNumber(input.price);
+  const costPrice = parseOptionalFiniteNumber(input.basePrice);
+
+  if (sellPrice === null || costPrice === null || sellPrice <= 0 || costPrice < 0) {
+    return null;
+  }
+
+  const prodCurr = (input.currency || 'USD').trim().toUpperCase();
+  const profit = round2(sellPrice - costPrice);
+  const marginPercent = round2((profit / sellPrice) * 100);
+  const markupPercent = costPrice > 0 ? round2((profit / costPrice) * 100) : null;
+  const maxDiscountAmount = Math.max(0, profit);
+  const maxDiscountPercent = profit > 0 ? round2((profit / sellPrice) * 100) : 0;
+  const minBreakEvenPrice = round2(costPrice);
+  const status: ProfitabilityStatus =
+    profit > 0 ? 'profit' : profit < 0 ? 'loss' : 'breakeven';
+
+  const result: ProductProfitability = {
+    sellPrice: round2(sellPrice),
+    basePrice: round2(costPrice),
+    currency: prodCurr,
+    profit,
+    marginPercent,
+    markupPercent,
+    maxDiscountAmount,
+    maxDiscountPercent,
+    minBreakEvenPrice,
+    status,
+  };
+
+  const rawCommission = parseOptionalFiniteNumber(input.commissionAmount);
+  if (rawCommission !== null && rawCommission > 0) {
+    const commCurr = (input.commissionCurrency || 'CUP').trim().toUpperCase();
+    let commissionInProductCurrency: number | null = null;
+
+    if (commCurr === prodCurr) {
+      commissionInProductCurrency = round2(rawCommission);
+    } else if (
+      commCurr === 'USD' &&
+      prodCurr === 'CUP' &&
+      input.usdToCupRate &&
+      Number(input.usdToCupRate) > 0
+    ) {
+      commissionInProductCurrency = round2(rawCommission * Number(input.usdToCupRate));
+    } else if (
+      commCurr === 'CUP' &&
+      prodCurr === 'USD' &&
+      input.cupToUsdRate &&
+      Number(input.cupToUsdRate) > 0
+    ) {
+      commissionInProductCurrency = round2(rawCommission * Number(input.cupToUsdRate));
+    }
+
+    if (commissionInProductCurrency !== null) {
+      const netProfitAfterCommission = round2(profit - commissionInProductCurrency);
+      result.commissionInProductCurrency = commissionInProductCurrency;
+      result.netProfitAfterCommission = netProfitAfterCommission;
+      result.netMaxDiscountAmount = Math.max(0, netProfitAfterCommission);
+      result.netMaxDiscountPercent =
+        netProfitAfterCommission > 0 ? round2((netProfitAfterCommission / sellPrice) * 100) : 0;
+      result.minPriceWithCommission = round2(costPrice + commissionInProductCurrency);
+    }
+  }
+
+  return result;
+};

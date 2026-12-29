@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CONSULT_PRICE_LABEL,
   buildPricingContext,
+  calculateProductProfitability,
   getCartTotals,
   getPriceParts,
   getPriceText,
@@ -66,5 +67,139 @@ describe('pricing (tiendas públicas)', () => {
 
     const unifiedCup = getUnifiedTotal(cart, 'CUP', { usdToCup: 100, cupToUsd: 0.01 });
     expect(unifiedCup).toBe(3000);
+  });
+});
+
+describe('calculateProductProfitability', () => {
+  it('calcula ganancia positiva, margen y descuento máximo correctamente', () => {
+    const res = calculateProductProfitability({
+      price: 100,
+      basePrice: 70,
+      currency: 'USD',
+    });
+    expect(res).not.toBeNull();
+    expect(res).toMatchObject({
+      sellPrice: 100,
+      basePrice: 70,
+      currency: 'USD',
+      profit: 30,
+      marginPercent: 30,
+      markupPercent: 42.86,
+      maxDiscountAmount: 30,
+      maxDiscountPercent: 30,
+      minBreakEvenPrice: 70,
+      status: 'profit',
+    });
+  });
+
+  it('detecta punto de equilibrio cuando precio es igual al costo base', () => {
+    const res = calculateProductProfitability({
+      price: 50,
+      basePrice: 50,
+      currency: 'usd',
+    });
+    expect(res).toMatchObject({
+      profit: 0,
+      marginPercent: 0,
+      markupPercent: 0,
+      maxDiscountAmount: 0,
+      maxDiscountPercent: 0,
+      minBreakEvenPrice: 50,
+      currency: 'USD',
+      status: 'breakeven',
+    });
+  });
+
+  it('detecta pérdida cuando el precio es menor al costo base', () => {
+    const res = calculateProductProfitability({
+      price: 40,
+      basePrice: 50,
+      currency: 'USD',
+    });
+    expect(res).toMatchObject({
+      profit: -10,
+      marginPercent: -25,
+      markupPercent: -20,
+      maxDiscountAmount: 0,
+      maxDiscountPercent: 0,
+      minBreakEvenPrice: 50,
+      status: 'loss',
+    });
+  });
+
+  it('maneja precio base 0 devolviendo markupPercent null y margen 100%', () => {
+    const res = calculateProductProfitability({
+      price: 25,
+      basePrice: 0,
+      currency: 'USD',
+    });
+    expect(res).toMatchObject({
+      profit: 25,
+      marginPercent: 100,
+      markupPercent: null,
+      maxDiscountAmount: 25,
+      maxDiscountPercent: 100,
+      minBreakEvenPrice: 0,
+      status: 'profit',
+    });
+  });
+
+  it('devuelve null con entradas vacías, nulas o inválidas', () => {
+    expect(calculateProductProfitability({ price: '', basePrice: 10 })).toBeNull();
+    expect(calculateProductProfitability({ price: 100, basePrice: '' })).toBeNull();
+    expect(calculateProductProfitability({ price: null, basePrice: 10 })).toBeNull();
+    expect(calculateProductProfitability({ price: 100, basePrice: undefined })).toBeNull();
+    expect(calculateProductProfitability({ price: 0, basePrice: 10 })).toBeNull();
+    expect(calculateProductProfitability({ price: 100, basePrice: -5 })).toBeNull();
+    expect(calculateProductProfitability({ price: 'abc', basePrice: 10 })).toBeNull();
+  });
+
+  it('calcula ganancia neta y margen neto con comisión en la misma moneda y en moneda distinta', () => {
+    const sameCurr = calculateProductProfitability({
+      price: 100,
+      basePrice: 70,
+      currency: 'USD',
+      commissionAmount: 10,
+      commissionCurrency: 'USD',
+    });
+    expect(sameCurr).toMatchObject({
+      commissionInProductCurrency: 10,
+      netProfitAfterCommission: 20,
+      netMaxDiscountAmount: 20,
+      netMaxDiscountPercent: 20,
+      minPriceWithCommission: 80,
+    });
+
+    const diffCurrCupToUsd = calculateProductProfitability({
+      price: 100,
+      basePrice: 70,
+      currency: 'USD',
+      commissionAmount: 3000,
+      commissionCurrency: 'CUP',
+      cupToUsdRate: 0.005,
+    });
+    expect(diffCurrCupToUsd).toMatchObject({
+      commissionInProductCurrency: 15,
+      netProfitAfterCommission: 15,
+      netMaxDiscountAmount: 15,
+      netMaxDiscountPercent: 15,
+      minPriceWithCommission: 85,
+    });
+
+    const diffCurrUsdToCup = calculateProductProfitability({
+      price: 5000,
+      basePrice: 3000,
+      currency: 'CUP',
+      commissionAmount: 2,
+      commissionCurrency: 'USD',
+      usdToCupRate: 300,
+    });
+    expect(diffCurrUsdToCup).toMatchObject({
+      commissionInProductCurrency: 600,
+      netProfitAfterCommission: 1400,
+      netMaxDiscountAmount: 1400,
+      netMaxDiscountPercent: 28,
+      minPriceWithCommission: 3600,
+    });
   });
 });

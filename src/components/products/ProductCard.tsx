@@ -1,6 +1,7 @@
 import React from 'react';
 import type { Product } from '../../types/product';
-import { Edit3, Trash2, Tag, Coins, Send, PackageX, PackageCheck, GripVertical, Share2, Link2Off, Eye, EyeOff, Truck, Clock, Star, ShieldCheck, Megaphone } from 'lucide-react';
+import { Edit3, Trash2, Tag, Coins, Send, PackageX, PackageCheck, GripVertical, Share2, Link2Off, Eye, EyeOff, Truck, Clock, Star, ShieldCheck, Megaphone, TrendingUp, TrendingDown } from 'lucide-react';
+import { calculateProductProfitability, formatAmount } from '../../lib/pricing';
 
 import { shareContent } from '../../lib/share';
 import {
@@ -138,6 +139,16 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         );
     }
   };
+
+  const profitability = calculateProductProfitability({
+    price: product.price,
+    basePrice: product.base_price,
+    currency: product.currency,
+    commissionAmount: product.commission_amount,
+    commissionCurrency: product.commission_currency,
+    usdToCupRate,
+    cupToUsdRate,
+  });
 
   const handleShare = async () => {
     const { priceText, currencyText } = getDisplayPriceInfo();
@@ -363,9 +374,50 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                 <span className="truncate">{category.name}</span>
               </span>
             )}
-            {product.parent_product_id && product.base_price !== undefined && product.base_price !== null && (
-              <span className="text-secondary text-[9px] font-semibold tabular-nums mr-1 bg-surface-hover px-1 py-0.5 rounded-md border border-border/40 select-none" title="Precio original del catálogo origen">
-                Orig: {product.base_price} {product.currency}
+            {product.base_price !== undefined && product.base_price !== null && (
+              <span
+                className="text-secondary text-[9px] font-semibold tabular-nums bg-surface-hover px-1 py-0.5 rounded-md border border-border/40 select-none"
+                title="Precio base (privado, no visible para clientes)"
+              >
+                {product.parent_product_id ? 'Orig' : 'Base'}: {formatAmount(product.base_price)} {product.currency}
+              </span>
+            )}
+            {profitability && (
+              <span
+                className={`text-[9px] font-bold tabular-nums px-1 py-0.5 rounded-md border flex items-center gap-0.5 select-none ${
+                  profitability.status === 'profit'
+                    ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                    : profitability.status === 'breakeven'
+                      ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                      : 'bg-red-500/10 text-red-400 border-red-500/20'
+                }`}
+                title={[
+                  profitability.profit < 0
+                    ? `Pérdida por venta: ${formatAmount(profitability.profit)} ${product.currency}`
+                    : `Ganancia por venta: +${formatAmount(profitability.profit)} ${product.currency}`,
+                  profitability.profit > 0
+                    ? `Margen para bajar: hasta -${formatAmount(profitability.maxDiscountAmount)} ${product.currency} (-${profitability.maxDiscountPercent}%)`
+                    : profitability.profit === 0
+                      ? 'En punto de equilibrio (0% margen)'
+                      : 'Vendiendo por debajo del costo',
+                  `Precio mínimo sin pérdida: ${formatAmount(profitability.minBreakEvenPrice)} ${product.currency}`,
+                  profitability.commissionInProductCurrency
+                    ? `Ganancia neta con comisión: ${profitability.netProfitAfterCommission && profitability.netProfitAfterCommission > 0 ? '+' : ''}${formatAmount(profitability.netProfitAfterCommission ?? 0)} ${product.currency}`
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              >
+                {profitability.status === 'loss' ? (
+                  <TrendingDown size={9} />
+                ) : (
+                  <TrendingUp size={9} />
+                )}
+                {profitability.status === 'profit'
+                  ? `+${formatAmount(profitability.profit)} ${product.currency} · -${profitability.maxDiscountPercent}%`
+                  : profitability.status === 'breakeven'
+                    ? `0 ${product.currency} · 0% margen`
+                    : `${formatAmount(profitability.profit)} ${product.currency} (Pérdida)`}
               </span>
             )}
             {product.parent_product_id && (

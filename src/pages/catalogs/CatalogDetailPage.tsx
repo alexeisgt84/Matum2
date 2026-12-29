@@ -1231,7 +1231,6 @@ export const CatalogDetailPage = () => {
         .from('products')
         .update({
           parent_product_id: null,
-          base_price: null,
           is_discontinued: false
         })
         .eq('id', p.id);
@@ -1396,7 +1395,6 @@ export const CatalogDetailPage = () => {
         .from('products')
         .update({
           parent_product_id: null,
-          base_price: null,
           is_discontinued: false
         })
         .in('id', linkedSelectedProducts.map(p => p.id));
@@ -2759,6 +2757,8 @@ export const CatalogDetailPage = () => {
         prefilledData={prefillIndex !== null ? sharedContentList[prefillIndex] : null}
         categories={categories}
         catalogId={catalogId}
+        usdToCupRate={catalog?.usd_to_cup_rate}
+        cupToUsdRate={catalog?.cup_to_usd_rate}
         onCategoryCreated={() => {
           getCategories();
         }}
