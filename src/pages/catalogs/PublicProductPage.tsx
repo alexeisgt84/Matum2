@@ -1291,7 +1291,15 @@ export const PublicProductPage: React.FC = () => {
                   <dt className="flex items-center gap-2.5 text-secondary">
                     <ShieldCheck size={16} className="flex-shrink-0" /> Garantía
                   </dt>
-                  <dd className="font-medium text-primary text-right">{product.warranty.trim()}</dd>
+                  <dd className="font-medium text-primary text-right">
+                    <span>{product.warranty.trim()}</span>
+                    <Link
+                      to="/politica-de-garantia"
+                      className="block text-[11px] font-semibold text-[var(--accent)] hover:underline mt-0.5"
+                    >
+                      Ver reglas y proceder de garantía
+                    </Link>
+                  </dd>
                 </div>
               )}
             </dl>

@@ -50,6 +50,8 @@ export default async function handler(req, res) {
     '## Páginas principales',
     '',
     `- [Inicio — Directorio de tiendas y catálogos](${baseUrl}/): Explora todas las tiendas públicas y el marketplace en Nazaar.`,
+    `- [Política de Devoluciones y Reembolsos](${baseUrl}/politica-de-devoluciones): Condiciones de devoluciones por error o daño en entrega, reglas de domicilio y reembolsos.`,
+    `- [Reglas y Proceder de Garantía](${baseUrl}/politica-de-garantia): Reglas obligatorias, plazos por categoría, requisitos de embalaje original, causales de anulación y protocolo paso a paso.`,
     `- [Sitemap XML](${baseUrl}/sitemap.xml): Índice completo de tiendas y productos públicos.`,
     '',
     '## Tiendas y Catálogos Públicos',

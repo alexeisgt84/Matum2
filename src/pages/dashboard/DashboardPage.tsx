@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useCatalogs } from '../../hooks/useCatalogs';
 import {
   usePublicCatalogs,
@@ -431,6 +431,18 @@ export const DashboardPage = () => {
           </div>
         )}
       </section>
+
+      <footer className="border-t border-border mt-10 pt-5 pb-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-secondary">
+        <span>© {new Date().getFullYear()} Nazaar</span>
+        <div className="flex flex-wrap items-center justify-center gap-4">
+          <Link to="/politica-de-devoluciones" className="hover:text-primary hover:underline transition-colors">
+            Política de devoluciones
+          </Link>
+          <Link to="/politica-de-garantia" className="hover:text-primary hover:underline transition-colors">
+            Reglas de garantía
+          </Link>
+        </div>
+      </footer>
 
       {modalAd && <AdModalPopup ad={modalAd} placement="directory" />}
     </div>

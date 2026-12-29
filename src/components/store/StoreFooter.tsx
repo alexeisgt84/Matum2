@@ -258,7 +258,15 @@ export const StoreFooter: React.FC<StoreFooterProps> = ({
         <span>
           © {new Date().getFullYear()} {catalog.name}
         </span>
-        <span className="opacity-75">Tienda creada con Nazaar</span>
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <Link to="/politica-de-devoluciones" className="hover:text-primary hover:underline">
+            Devoluciones
+          </Link>
+          <Link to="/politica-de-garantia" className="hover:text-primary hover:underline">
+            Garantía
+          </Link>
+          <span className="opacity-75">Tienda creada con Nazaar</span>
+        </div>
       </div>
     </footer>
   );

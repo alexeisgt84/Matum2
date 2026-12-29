@@ -77,6 +77,9 @@ const ShortLinkRedirectPage = lazyWithRetry(() =>
 const ReturnPolicyPage = lazyWithRetry(() =>
   import('../pages/legal/ReturnPolicyPage').then((m) => ({ default: m.ReturnPolicyPage }))
 );
+const WarrantyPolicyPage = lazyWithRetry(() =>
+  import('../pages/legal/WarrantyPolicyPage').then((m) => ({ default: m.WarrantyPolicyPage }))
+);
 
 const LazyRoute = ({ children }: { children: React.ReactNode }) => (
   <Suspense fallback={<LoadingScreen />}>{children}</Suspense>
@@ -210,6 +213,14 @@ export const router = createBrowserRouter([
       {
         path: 'politica-de-devoluciones',
         element: <LazyRoute><ReturnPolicyPage /></LazyRoute>,
+      },
+      {
+        path: 'politica-de-garantia',
+        element: <LazyRoute><WarrantyPolicyPage /></LazyRoute>,
+      },
+      {
+        path: 'garantia',
+        element: <Navigate to="/politica-de-garantia" replace />,
       },
       {
         path: 's/:code',

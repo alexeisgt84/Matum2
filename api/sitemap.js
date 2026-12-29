@@ -61,6 +61,11 @@ export default async function handler(req, res) {
       changefreq: 'monthly',
       priority: '0.4',
     }),
+    buildUrlEntry({
+      loc: `${baseUrl}/politica-de-garantia`,
+      changefreq: 'monthly',
+      priority: '0.4',
+    }),
   ];
 
   if (supabaseUrl && anonKey) {

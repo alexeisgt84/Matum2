@@ -136,8 +136,9 @@ export default async function handler(req, res) {
   if (rawPage === 'return-policy') {
     const policyTitle = 'Política de Devoluciones y Reembolsos · Nazaar';
     const policyDescription =
-      'Conoce las condiciones, plazos y proceso de devoluciones, cambios y reembolsos para compras realizadas en las tiendas de Nazaar (nazaar.shop).';
+      'Conoce las condiciones para devoluciones, cambios por error o daño en entrega, reglas de domicilio y reembolsos para compras en las tiendas de Nazaar (nazaar.shop).';
     const policyUrl = `${baseUrl}/politica-de-devoluciones`;
+    const warrantyUrl = `${baseUrl}/politica-de-garantia`;
     const bodyHtml = `
     <nav aria-label="Ruta de navegación">
       <a href="${escapeHtml(`${baseUrl}/`)}">Nazaar</a> /
@@ -146,41 +147,42 @@ export default async function handler(req, res) {
     <main>
       <header>
         <h1>Política de Devoluciones y Reembolsos</h1>
-        <p>Esta política aplica a las compras realizadas en las tiendas y catálogos públicos de Nazaar (nazaar.shop). Última actualización: diciembre de 2026.</p>
+        <p>Esta política regula las devoluciones, entregas y reembolsos aplicables a las compras realizadas en las tiendas y catálogos públicos de Nazaar (nazaar.shop). Última actualización: diciembre de 2026.</p>
       </header>
       <section>
-        <h2>1. Plazo de devolución</h2>
-        <p>Tienes un plazo de 7 días naturales a partir de la recepción del producto para solicitar una devolución o cambio. Si la ficha del producto indica una garantía superior, prevalecerá el plazo de garantía especificado por la tienda.</p>
+        <h2>1. Política general de devoluciones</h2>
+        <p>No se realizan cambios ni devoluciones por arrepentimiento de compra o inconformidad subjetiva con el producto. Antes de confirmar su pedido, revise cuidadosamente las especificaciones, dimensiones, fotografías y el plazo de garantía indicado en la ficha del artículo.</p>
       </section>
       <section>
-        <h2>2. Condiciones para aceptar una devolución</h2>
+        <h2>2. Cuándo procede una devolución o reembolso</h2>
         <ul>
-          <li>El producto debe encontrarse sin uso, en su empaque original y con todos sus accesorios y etiquetas.</li>
-          <li>También se aceptan devoluciones cuando el producto llega con defecto de fábrica, dañado durante el transporte o distinto al artículo solicitado.</li>
+          <li><strong>Error o daño en la entrega:</strong> producto recibido dañado durante el transporte, con un defecto evidente de origen o distinto al solicitado, reportado al momento de la entrega o de inmediato por WhatsApp.</li>
+          <li><strong>Resolución bajo garantía:</strong> casos tramitados conforme a las <a href="${escapeHtml(warrantyUrl)}">Reglas y Proceder de Garantía</a> en los que el servicio técnico determine que el desperfecto cubierto no tiene solución y la tienda opte por devolver el importe pagado.</li>
         </ul>
       </section>
       <section>
-        <h2>3. Productos no elegibles</h2>
-        <p>Por razones de seguridad e higiene, no aplican devoluciones por cambio de opinión en artículos perecederos, productos de higiene personal abiertos ni artículos hechos bajo pedido personalizado, salvo que presenten defecto de origen o error en la entrega.</p>
-      </section>
-      <section>
-        <h2>4. Cómo solicitar una devolución</h2>
-        <p>Escríbenos directamente al WhatsApp de la tienda donde realizaste tu pedido indicando el nombre del producto, la fecha de compra y el motivo de la devolución. Si el artículo presenta un defecto o daño, adjunta fotos o un video breve para agilizar la validación.</p>
-      </section>
-      <section>
-        <h2>5. Costos de envío de devolución</h2>
+        <h2>3. Condiciones para devolución por error o daño en entrega</h2>
         <ul>
-          <li>Sin costo para el cliente cuando el producto llegue defectuoso, dañado o incorrecto.</li>
-          <li>En devoluciones por cambio de opinión, el costo del envío de regreso corre por cuenta del comprador (o puede coordinarse la entrega directa con la tienda).</li>
+          <li>El comprobante de venta.</li>
+          <li>Todos sus accesorios, piezas y componentes originales.</li>
+          <li>El embalaje original completo sin alteraciones (cajas, cartones, nailon, cintas, poliespuma y protecciones).</li>
         </ul>
       </section>
       <section>
-        <h2>6. Reembolsos y cambios</h2>
-        <p>Una vez recibido y verificado el estado del producto, podrás elegir entre un cambio por un artículo igual o un reembolso por el mismo medio de pago acordado con la tienda (efectivo, transferencia o USDT) en un plazo de 3 a 7 días hábiles.</p>
+        <h2>4. Servicio de domicilio y entregas</h2>
+        <ul>
+          <li>Si el producto llega defectuoso, dañado o incorrecto, el cliente debe reportarlo al momento de recibirlo para coordinar la revisión o sustitución sin penalidad.</li>
+          <li><strong>Pago del domicilio:</strong> Aunque el cliente decida no quedarse con el equipo al momento de la entrega por motivos ajenos a defectos o errores del pedido, deberá abonar igualmente el costo del domicilio.</li>
+        </ul>
       </section>
       <section>
-        <h2>7. Contacto</h2>
-        <p>Para iniciar cualquier solicitud o resolver dudas sobre un pedido, contacta directamente a la tienda correspondiente dentro de <a href="${escapeHtml(`${baseUrl}/`)}">nazaar.shop</a>.</p>
+        <h2>5. Reembolsos</h2>
+        <p>Cuando proceda un reembolso tras la validación correspondiente, la tienda devolverá el importe por el mismo medio de pago acordado con el cliente (efectivo, transferencia o USDT).</p>
+      </section>
+      <section>
+        <h2>6. Garantías y contacto</h2>
+        <p>Si el producto presenta fallas técnicas posteriores a la entrega dentro del período de cobertura, consulta el protocolo completo en <a href="${escapeHtml(warrantyUrl)}">Reglas y Proceder de Garantía</a>.</p>
+        <p>Para reportar una incidencia en tu entrega o realizar cualquier consulta, escribe directamente al WhatsApp de la tienda correspondiente dentro de <a href="${escapeHtml(`${baseUrl}/`)}">nazaar.shop</a>.</p>
       </section>
     </main>`;
 
@@ -200,6 +202,90 @@ export default async function handler(req, res) {
           url: policyUrl,
           inLanguage: 'es',
           description: policyDescription,
+        },
+        bodyHtml,
+      })
+    );
+  }
+
+  // Modo página legal: Reglas y Proceder de Garantía
+  if (rawPage === 'warranty-policy') {
+    const warrantyTitle = 'Reglas y Proceder de Garantía · Nazaar';
+    const warrantyDescription =
+      'Conoce las reglas, plazos por categoría, requisitos de embalaje, causales de anulación y el proceder paso a paso para tramitar una garantía en las tiendas de Nazaar (nazaar.shop).';
+    const warrantyUrl = `${baseUrl}/politica-de-garantia`;
+    const policyUrl = `${baseUrl}/politica-de-devoluciones`;
+    const bodyHtml = `
+    <nav aria-label="Ruta de navegación">
+      <a href="${escapeHtml(`${baseUrl}/`)}">Nazaar</a> /
+      <span>Reglas y Proceder de Garantía</span>
+    </nav>
+    <main>
+      <header>
+        <h1>Reglas y Proceder de Garantía</h1>
+        <p>Conoce las reglas obligatorias, los plazos por categoría y el protocolo paso a paso para tramitar una garantía en las tiendas y catálogos públicos de Nazaar (nazaar.shop). Última actualización: diciembre de 2026.</p>
+      </header>
+      <section>
+        <h2>Reglas de la Garantía</h2>
+        <h3>1. Alcance de la cobertura</h3>
+        <p>La garantía cubre exclusivamente la revisión, ajuste, reparación o sustitución del equipo cuando proceda por defecto de fábrica dentro del plazo vigente. No aplica por arrepentimiento de compra ni inconformidad subjetiva con el producto.</p>
+        <h3>2. Plazos de garantía por categoría</h3>
+        <p>En todos los casos prevalece el plazo exacto indicado en la ficha de cada producto dentro de su tienda:</p>
+        <ul>
+          <li><strong>Electrodomésticos mayores y movilidad</strong> (neveras, congeladores, lavadoras y bicimotos eléctricas): Hasta 1 mes.</li>
+          <li><strong>Climatización</strong> (aires acondicionados y splits): 15 días a 1 mes.</li>
+          <li><strong>Televisores y paneles solares</strong> (Smart TV y módulos solares fotovoltaicos): 7 a 15 días (algunos TV hasta 1 mes).</li>
+          <li><strong>Equipos menores y accesorios</strong> (ventiladores portátiles, cables y accesorios): 1 a 3 días o sin garantía.</li>
+          <li><strong>Equipos Felicity Solar</strong> (inversores híbridos y baterías de litio LiFePO4): Garantía oficial Felicity Solar con sede en Cuba.</li>
+          <li><strong>Artículos marcados "Sin garantía"</strong> (moda, bolsos, hogar, accesorios menores u otros señalados): Sin garantía posterior a la entrega.</li>
+        </ul>
+        <h3>3. Requisitos obligatorios</h3>
+        <ul>
+          <li>El vale o comprobante de venta.</li>
+          <li>El certificado de garantía (si aplica al equipo).</li>
+          <li>El embalaje original completo (cajas, cartones, nailon, cintas, poliespuma y demás elementos de protección).</li>
+        </ul>
+        <p><strong>Advertencia:</strong> La pérdida, deterioro o ausencia del embalaje original completo podrá ocasionar la pérdida total de la garantía.</p>
+        <h3>4. Causales de anulación de la garantía</h3>
+        <ul>
+          <li>Daños ocasionados por mal uso, abuso, negligencia o manipulación incorrecta.</li>
+          <li>Daños causados por caídas, golpes, humedad, líquidos, fuego o factores externos.</li>
+          <li>Reparaciones o modificaciones realizadas por terceros no autorizados.</li>
+          <li>Faltantes de accesorios, piezas o componentes originales.</li>
+          <li>Alteración, deterioro o eliminación de etiquetas, sellos o números de serie.</li>
+        </ul>
+      </section>
+      <section>
+        <h2>Proceder para Tramitar una Garantía</h2>
+        <ol>
+          <li><strong>Paso 1 · Reporte inicial por WhatsApp:</strong> Contacte al WhatsApp de la tienda indicando el nombre del producto, la fecha de compra, el comprobante y una descripción detallada de la falla. Adjunte fotos o un video breve para agilizar la evaluación.</li>
+          <li><strong>Paso 2 · Validación de requisitos previos:</strong> La tienda verifica la vigencia del plazo de garantía, el comprobante de venta, el estado de los sellos o etiquetas y la conservación del embalaje original completo antes de recibir el equipo.</li>
+          <li><strong>Paso 3 · Entrega y recepción en tienda:</strong> El cliente entrega el equipo en la dirección de la tienda junto con su embalaje original completo, comprobante y todos sus accesorios. Si se coordina recogida a domicilio, el traslado se acuerda con la tienda según las condiciones de entrega.</li>
+          <li><strong>Paso 4 · Revisión y diagnóstico técnico (hasta 15 días naturales):</strong> A partir de la recepción del equipo, el servicio técnico dispone de hasta 15 días naturales para realizar el diagnóstico y dar una respuesta. Durante este plazo no proceden cambios inmediatos ni devoluciones de dinero.</li>
+          <li><strong>Paso 5 · Resolución final:</strong> Si tiene solución, se realiza la reparación correspondiente. Si no tiene solución y está cubierto por la garantía, la tienda podrá sustituir el equipo por otro de iguales o similares características o devolver el importe pagado (efectivo, transferencia o USDT). Si existe alguna causal de anulación, se notifica al cliente y el caso queda fuera de cobertura.</li>
+        </ol>
+      </section>
+      <footer>
+        <p>Al adquirir un equipo en cualquiera de las tiendas de Nazaar, el cliente declara haber leído y aceptado estas reglas y el proceder para tramitar la garantía. Para más información, consulta también la <a href="${escapeHtml(policyUrl)}">Política de Devoluciones y Reembolsos</a> o visita <a href="${escapeHtml(`${baseUrl}/`)}">nazaar.shop</a>.</p>
+      </footer>
+    </main>`;
+
+    return sendHtml(
+      res,
+      renderHtmlDocument({
+        title: warrantyTitle,
+        description: warrantyDescription,
+        canonicalUrl: warrantyUrl,
+        image: defaultImage,
+        ogType: 'website',
+        robots: 'index, follow',
+        jsonLd: {
+          '@context': 'https://schema.org',
+          '@type': 'WebPage',
+          name: warrantyTitle,
+          url: warrantyUrl,
+          inLanguage: 'es',
+          description: warrantyDescription,
         },
         bodyHtml,
       })

@@ -223,4 +223,39 @@ describe('api/og.js handler (XSS, Host spoofing, SEO y bots de IA)', () => {
     expect(res.body).toContain('https://schema.org/InStock');
     expect(res.body).toContain('"@type":"BreadcrumbList"');
   });
+
+  it('sirve HTML semántico y JSON-LD para la página de Política de Devoluciones y Reembolsos (page=return-policy)', async () => {
+    const req = {
+      query: { page: 'return-policy' },
+      headers: { host: 'nazaar.shop', 'x-forwarded-proto': 'https' },
+    };
+    const res = createMockRes();
+    await handler(req, res);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toContain('<link rel="canonical" href="https://nazaar.shop/politica-de-devoluciones" />');
+    expect(res.body).toContain('Política de Devoluciones y Reembolsos');
+    expect(res.body).toContain('arrepentimiento');
+    expect(res.body).toContain('domicilio');
+    expect(res.body).toContain('href="https://nazaar.shop/politica-de-garantia"');
+    expect(res.body).toContain('"@type":"WebPage"');
+  });
+
+  it('sirve HTML semántico y JSON-LD para la página de Reglas y Proceder de Garantía (page=warranty-policy)', async () => {
+    const req = {
+      query: { page: 'warranty-policy' },
+      headers: { host: 'nazaar.shop', 'x-forwarded-proto': 'https' },
+    };
+    const res = createMockRes();
+    await handler(req, res);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toContain('<link rel="canonical" href="https://nazaar.shop/politica-de-garantia" />');
+    expect(res.body).toContain('Reglas y Proceder de Garantía');
+    expect(res.body).toContain('15 días naturales');
+    expect(res.body).toContain('embalaje original');
+    expect(res.body).toContain('Paso 1');
+    expect(res.body).toContain('Felicity Solar');
+    expect(res.body).toContain('"@type":"WebPage"');
+  });
 });
