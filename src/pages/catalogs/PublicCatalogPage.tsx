@@ -558,7 +558,8 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
 
   const isApprovedAffiliate = myAffiliation?.status === 'approved';
   const isCatalogOwner = !!user && catalog?.user_id === user?.id;
-  const canSeeCommissions = isApprovedAffiliate || isCatalogOwner;
+  const canSeeCommissions =
+    Boolean(catalog?.enable_affiliates) && (isApprovedAffiliate || isCatalogOwner);
   const hasCatalogRole = !!user && (user.id === catalog?.user_id || user.role === 'admin');
   const isGeneralAdmin = user?.role === 'admin' && !embedded;
   const canShowAds = shouldShowAdsForContext({
@@ -1004,6 +1005,10 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
       );
       return;
     }
+    if (mode === 'whatsapp') {
+      handleSendOrder();
+      return;
+    }
     if (mode === 'crypto') {
       const missingPrice = cart.find(
         (item) =>
@@ -1210,14 +1215,19 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
 
   // Enviar pedido por WhatsApp
   const handleSendOrder = (
-    name: string,
-    address: string,
-    phone: string,
-    differentRecipient: boolean,
-    recipientName: string,
-    recipientPhone: string
+    name = '',
+    address = '',
+    phone = '',
+    differentRecipient = false,
+    recipientName = '',
+    recipientPhone = ''
   ) => {
     if (cart.length === 0 || !catalog) return;
+
+    const trimmedName = name.trim();
+    const trimmedAddress = address.trim();
+    const trimmedPhone = phone.trim();
+    const hasCustomerData = Boolean(trimmedName || trimmedAddress || trimmedPhone);
 
     let messageText = `🛒 *Nuevo Pedido - Nazaar*\n`;
     messageText += `━━━━━━━━━━━━━━━━━━━━\n`;
@@ -1227,19 +1237,23 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
       messageText += `*Enlace:* ${currentHost}/${slug}\n`;
     }
     messageText += `━━━━━━━━━━━━━━━━━━━━\n\n`;
-    messageText += differentRecipient
-      ? `👤 *Datos del Cliente:*\n`
-      : `👤 *Datos de la persona que recibe:*\n`;
-    messageText += `• *Nombre:* ${name}\n`;
-    messageText += `• *Dirección de Entrega:* ${address}\n`;
-    messageText += `• *Teléfono de Contacto:* ${phone}\n`;
 
-    if (differentRecipient) {
-      messageText += `\n🚚 *Persona que recibe (Destinatario):*\n`;
-      messageText += `• *Nombre:* ${recipientName}\n`;
-      messageText += `• *Teléfono:* ${recipientPhone}\n`;
+    if (hasCustomerData) {
+      messageText += differentRecipient
+        ? `👤 *Datos del Cliente:*\n`
+        : `👤 *Datos de la persona que recibe:*\n`;
+      if (trimmedName) messageText += `• *Nombre:* ${trimmedName}\n`;
+      if (trimmedAddress) messageText += `• *Dirección de Entrega:* ${trimmedAddress}\n`;
+      if (trimmedPhone) messageText += `• *Teléfono de Contacto:* ${trimmedPhone}\n`;
+
+      if (differentRecipient && (recipientName.trim() || recipientPhone.trim())) {
+        messageText += `\n🚚 *Persona que recibe (Destinatario):*\n`;
+        if (recipientName.trim()) messageText += `• *Nombre:* ${recipientName.trim()}\n`;
+        if (recipientPhone.trim()) messageText += `• *Teléfono:* ${recipientPhone.trim()}\n`;
+      }
+      messageText += `━━━━━━━━━━━━━━━━━━━━\n\n`;
     }
-    messageText += `━━━━━━━━━━━━━━━━━━━━\n\n`;
+
     messageText += `*Detalle de Productos:*\n`;
 
     cart.forEach((item, idx) => {
@@ -1281,7 +1295,7 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
       messageText += `🔖 *Ref. Pedido:* ${orderRef}\n`;
       messageText += `━━━━━━━━━━━━━━━━━━━━\n`;
     }
-    messageText += `\n¡Hola! Me gustaría coordinar este pedido de productos. ¿Están disponibles?`;
+    messageText += `\n¡Hola! Me gustaría confirmar este pedido. ¿Están disponibles? Quedo atento para indicar la dirección de entrega.`;
 
     let commissionCup = 0;
     let commissionUsd = 0;
@@ -1316,13 +1330,15 @@ export const PublicCatalogPage: React.FC<PublicCatalogPageProps> = ({
       });
     }
 
-    try {
-      localStorage.setItem(
-        'matum_buyer_info',
-        JSON.stringify({ name: name.trim(), address: address.trim(), phone: phone.trim() })
-      );
-    } catch {
-      // ignore storage errors
+    if (hasCustomerData) {
+      try {
+        localStorage.setItem(
+          'matum_buyer_info',
+          JSON.stringify({ name: trimmedName, address: trimmedAddress, phone: trimmedPhone })
+        );
+      } catch {
+        // ignore storage errors
+      }
     }
 
     window.open(buildWhatsAppUrl(vendorPhone, messageText), '_blank');

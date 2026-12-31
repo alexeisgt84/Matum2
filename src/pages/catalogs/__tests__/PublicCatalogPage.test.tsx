@@ -1350,4 +1350,224 @@ describe('PublicCatalogPage - categorías de productos disponibles', () => {
       'https://wa.me/5359998888'
     );
   });
+
+  it('no muestra comisión en tarjeta ni en vista rápida cuando enable_affiliates está desactivado, incluso para el dueño', async () => {
+    clearPublicStoreSessionCache();
+    mockUseAuthStore.mockReturnValue({
+      user: { id: 'owner-1', phone: '5355555555' },
+    });
+    vi.mocked(supabase.from).mockImplementation((table: string) => {
+      if (table === 'ads') {
+        const order2 = vi.fn().mockResolvedValue({ data: [], error: null });
+        const order1 = vi.fn().mockReturnValue({ order: order2 });
+        const eqActive = vi.fn().mockReturnValue({ order: order1 });
+        return { select: vi.fn().mockReturnValue({ eq: eqActive }) } as any;
+      }
+      if (table === 'system_settings') {
+        return {
+          select: vi.fn().mockResolvedValue({
+            data: [{ key: 'app_url', value: 'nazaar.shop' }],
+            error: null,
+          }),
+        } as any;
+      }
+      if (table === 'catalogs') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: {
+                  id: 'cat-aff-off',
+                  slug: 'tienda-sin-afiliados',
+                  name: 'Tienda Sin Afiliados',
+                  user_id: 'owner-1',
+                  is_active: true,
+                  is_public: true,
+                  is_blocked: false,
+                  catalog_type: 'store',
+                  enable_affiliates: false,
+                },
+                error: null,
+              }),
+            }),
+          }),
+        } as any;
+      }
+      if (table === 'categories') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                order: vi.fn().mockResolvedValue({ data: [], error: null }),
+              }),
+            }),
+          }),
+        } as any;
+      }
+      if (table === 'products') {
+        const order2 = vi.fn().mockResolvedValue({
+          data: [
+            {
+              id: 'p-comm-1',
+              catalog_id: 'cat-aff-off',
+              name: 'Cafetera Espresso',
+              description: 'Acero inoxidable',
+              price: 5000,
+              currency: 'CUP',
+              commission_amount: 200,
+              commission_currency: 'CUP',
+              is_active: true,
+              is_out_of_stock: false,
+              stock_status: 'available',
+            },
+          ],
+          error: null,
+        });
+        const order1 = vi.fn().mockReturnValue({ order: order2 });
+        const eqActive = vi.fn().mockReturnValue({ order: order1 });
+        const eqCatalog = vi.fn().mockReturnValue({ eq: eqActive });
+        return { select: vi.fn().mockReturnValue({ eq: eqCatalog }) } as any;
+      }
+      if (table === 'users') {
+        const userPayload = { data: { phone: '5355555555', full_name: 'Vendedor', plan: 'free' }, error: null };
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              single: vi.fn().mockResolvedValue(userPayload),
+              maybeSingle: vi.fn().mockResolvedValue(userPayload),
+            }),
+          }),
+        } as any;
+      }
+      return {} as any;
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/tienda-sin-afiliados']}>
+        <Routes>
+          <Route path="/:slug" element={<PublicCatalogPage embedded />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Cafetera Espresso')).toBeInTheDocument();
+    });
+
+    expect(screen.queryByText(/Comisión:/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/\+200 CUP/i)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Cafetera Espresso'));
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 2, name: 'Cafetera Espresso' })).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/Tu ganancia de promotor/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/\+200 CUP/i)).not.toBeInTheDocument();
+  });
+
+  it('muestra comisión cuando enable_affiliates está activado para el dueño', async () => {
+    clearPublicStoreSessionCache();
+    mockUseAuthStore.mockReturnValue({
+      user: { id: 'owner-1', phone: '5355555555' },
+    });
+    vi.mocked(supabase.from).mockImplementation((table: string) => {
+      if (table === 'ads') {
+        const order2 = vi.fn().mockResolvedValue({ data: [], error: null });
+        const order1 = vi.fn().mockReturnValue({ order: order2 });
+        const eqActive = vi.fn().mockReturnValue({ order: order1 });
+        return { select: vi.fn().mockReturnValue({ eq: eqActive }) } as any;
+      }
+      if (table === 'system_settings') {
+        return {
+          select: vi.fn().mockResolvedValue({
+            data: [{ key: 'app_url', value: 'nazaar.shop' }],
+            error: null,
+          }),
+        } as any;
+      }
+      if (table === 'catalogs') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({
+                data: {
+                  id: 'cat-aff-on',
+                  slug: 'tienda-con-afiliados',
+                  name: 'Tienda Con Afiliados',
+                  user_id: 'owner-1',
+                  is_active: true,
+                  is_public: true,
+                  is_blocked: false,
+                  catalog_type: 'store',
+                  enable_affiliates: true,
+                },
+                error: null,
+              }),
+            }),
+          }),
+        } as any;
+      }
+      if (table === 'categories') {
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                order: vi.fn().mockResolvedValue({ data: [], error: null }),
+              }),
+            }),
+          }),
+        } as any;
+      }
+      if (table === 'products') {
+        const order2 = vi.fn().mockResolvedValue({
+          data: [
+            {
+              id: 'p-comm-2',
+              catalog_id: 'cat-aff-on',
+              name: 'Cafetera Deluxe',
+              description: 'Doble filtro',
+              price: 5500,
+              currency: 'CUP',
+              commission_amount: 250,
+              commission_currency: 'CUP',
+              is_active: true,
+              is_out_of_stock: false,
+              stock_status: 'available',
+            },
+          ],
+          error: null,
+        });
+        const order1 = vi.fn().mockReturnValue({ order: order2 });
+        const eqActive = vi.fn().mockReturnValue({ order: order1 });
+        const eqCatalog = vi.fn().mockReturnValue({ eq: eqActive });
+        return { select: vi.fn().mockReturnValue({ eq: eqCatalog }) } as any;
+      }
+      if (table === 'users') {
+        const userPayload = { data: { phone: '5355555555', full_name: 'Vendedor', plan: 'free' }, error: null };
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              single: vi.fn().mockResolvedValue(userPayload),
+              maybeSingle: vi.fn().mockResolvedValue(userPayload),
+            }),
+          }),
+        } as any;
+      }
+      return {} as any;
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/tienda-con-afiliados']}>
+        <Routes>
+          <Route path="/:slug" element={<PublicCatalogPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Cafetera Deluxe')).toBeInTheDocument();
+    });
+
+    expect(screen.getByText(/Comisión:\s*\+250 CUP/i)).toBeInTheDocument();
+  });
 });

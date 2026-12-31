@@ -599,7 +599,8 @@ export const PublicProductPage: React.FC = () => {
 
   const isApprovedAffiliate = myAffiliation?.status === 'approved';
   const isCatalogOwner = !!user && catalog?.user_id === user?.id;
-  const canSeeCommissions = isApprovedAffiliate || isCatalogOwner;
+  const canSeeCommissions =
+    Boolean(catalog?.enable_affiliates) && (isApprovedAffiliate || isCatalogOwner);
   const isGeneralAdmin = user?.role === 'admin';
   const canShowAds = shouldShowAdsForContext({
     placement: 'product',
